@@ -22,21 +22,23 @@ jobs:
       - name: Download Bootlin MIPS32 BE toolchains (v4 & v4-time64)
         run: |
           mkdir -p /tmp/tc/v4 /tmp/tc/t64
-          curl -fsSL https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2017.05-toolchains-1-1.tar.bz2 | tar -xj --strip-components=1 -C /tmp/tc/v4
-          curl -fsSL https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2026.08-1.tar.xz | tar -xJ --strip-components=1 -C /tmp/tc/t64
+          curl -fsSL https://bootlin.com | tar -xj --strip-components=1 -C /tmp/tc/v4
+          curl -fsSL https://bootlin.com | tar -xJ --strip-components=1 -C /tmp/tc/t64
 
       - name: Build v4 and v4-time64 plugin tarballs
         run: |
           mkdir -p dist
 
           mkdir -p stage-v4/bin
-          cp manifest.json stage-v4/
-          /tmp/tc/v4/bin/mips-linux-gcc -Os -Wall -std=c99 -s             main.c -o stage-v4/bin/oppo-bluray
+          python3 -c 'import json; m=json.load(open("manifest.json")); m["platform"]="v4"; json.dump(m, open("stage-v4/manifest.json","w"), indent=2)'
+          /tmp/tc/v4/bin/mips-linux-gcc -Os -Wall -std=c99 -s \
+            main.c -o stage-v4/bin/oppo-bluray
           tar -czf dist/oppo-bluray-plugin.tar.gz -C stage-v4 manifest.json bin
 
           mkdir -p stage-t64/bin
           python3 -c 'import json; m=json.load(open("manifest.json")); m["platform"]="v4-time64"; json.dump(m, open("stage-t64/manifest.json","w"), indent=2)'
-          /tmp/tc/t64/bin/mips-linux-gcc -Os -Wall -std=c99 -s             main.c -o stage-t64/bin/oppo-bluray
+          /tmp/tc/t64/bin/mips-linux-gcc -Os -Wall -std=c99 -s \
+            main.c -o stage-t64/bin/oppo-bluray
           tar -czf dist/oppo-bluray-plugin-v4-time64.tar.gz -C stage-t64 manifest.json bin
 
       - name: Generate repository.json
@@ -47,23 +49,27 @@ jobs:
           tag = os.environ["GITHUB_REF_NAME"]
           repo = os.environ["GITHUB_REPOSITORY"]
           def sha(p): return hashlib.sha256(open(p, "rb").read()).hexdigest()
-          entry = {
+          base = {
               "id": m["id"],
               "name": m["name"],
               "version": m["version"],
               "description": m["description"],
               "author": m["author"],
+              "license": m.get("license", "MIT"),
+              "homepage": m.get("homepage", f"https://github.com{repo}"),
               "device_type": m["device_type"],
-              "url": f"https://github.com/{repo}/releases/download/{tag}/oppo-bluray-plugin.tar.gz",
-              "sha256": sha("dist/oppo-bluray-plugin.tar.gz"),
-              "platforms": {
-                  "v4-time64": {
-                      "url": f"https://github.com/{repo}/releases/download/{tag}/oppo-bluray-plugin-v4-time64.tar.gz",
-                      "sha256": sha("dist/oppo-bluray-plugin-v4-time64.tar.gz")
-                  }
-              }
           }
-          json.dump({"plugins": [entry]}, open("repository.json", "w"), indent=2)
+          entry_v4 = dict(base, **{
+              "platform": "v4",
+              "url": f"https://github.com{repo}/releases/download/{tag}/oppo-bluray-plugin.tar.gz",
+              "sha256": sha("dist/oppo-bluray-plugin.tar.gz"),
+          })
+          entry_t64 = dict(base, **{
+              "platform": "v4-time64",
+              "url": f"https://github.com{repo}/releases/download/{tag}/oppo-bluray-plugin-v4-time64.tar.gz",
+              "sha256": sha("dist/oppo-bluray-plugin-v4-time64.tar.gz"),
+          })
+          json.dump({"plugins": [entry_t64, entry_v4]}, open("repository.json", "w"), indent=2)
           EOF
 
       - name: Publish GitHub Release
