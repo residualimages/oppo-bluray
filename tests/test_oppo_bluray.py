@@ -62,14 +62,13 @@ def run_test():
 
         env = os.environ.copy()
         env["OPPO_DISCOVERY_PORT"] = str(disc_port)
-        proc = subprocess.Popen(["./oppo-bluray/oppo-bluray", sock_path], env=env)
+        proc = subprocess.Popen(["./oppo-bluray", sock_path], env=env)
 
         for _ in range(50):
             if os.path.exists(sock_path):
                 break
             time.sleep(0.05)
 
-        # 1. Simulate OPPO UDP discovery announcement on local discovery port
         announcer = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         announcer.sendto(
             f"NOTIFY * HTTP/1.1\r\nSERVER: OPPO UDP-203\r\nPort: {tcp_port}\r\n\r\n".encode(),
@@ -78,7 +77,6 @@ def run_test():
         announcer.close()
         time.sleep(0.15)
 
-        # 2. Send commands with ip_address="auto" (relies on UDP discovery + persistent TCP)
         for cmd in ("PowerOn", "Play", "QueryStatus"):
             payload = {
                 "plugin_id": "oppo-bluray",
@@ -90,7 +88,6 @@ def run_test():
             reply_sock.sendto(json.dumps(payload).encode(), sock_path)
             time.sleep(0.15)
 
-        # 3. Collect state & discovery JSON feedback from plugin
         messages = []
         while True:
             try:
@@ -121,4 +118,3 @@ def run_test():
 
 if __name__ == "__main__":
     run_test()
-    
