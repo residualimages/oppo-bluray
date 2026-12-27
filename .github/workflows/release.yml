@@ -22,8 +22,8 @@ jobs:
       - name: Download Bootlin MIPS32 BE toolchains (v4 & v4-time64)
         run: |
           mkdir -p /tmp/tc/v4 /tmp/tc/t64
-          curl -fsSL https://bootlin.com | tar -xj --strip-components=1 -C /tmp/tc/v4
-          curl -fsSL https://bootlin.com | tar -xJ --strip-components=1 -C /tmp/tc/t64
+          curl -fsSL "https://bootlin.com" | tar -xj --strip-components=1 -C /tmp/tc/v4
+          curl -fsSL "https://bootlin.com" | tar -xJ --strip-components=1 -C /tmp/tc/t64
 
       - name: Build v4 and v4-time64 plugin tarballs
         run: |
