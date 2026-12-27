@@ -1,30 +1,32 @@
 {
   "id": "oppo-bluray",
   "name": "OPPO / Magnetar Blu-ray IP Control",
-  "version": "1.0.0",
-  "description": "Local TCP/IP control for OPPO (UDP-203/205, BDP-103/105), Magnetar (UDP800/900), and compatible 4K Blu-ray players.",
+  "version": "1.1.0",
+  "description": "Persistent TCP/IP control, live status feedback, and UDP auto-discovery for OPPO, Magnetar, and compatible 4K Blu-ray players.",
   "author": "Community",
   "license": "MIT",
-  "homepage": "https://github.com/<your-username>/harmony-ng-plugin-oppo-bluray",
+  "homepage": "https://github.com<your-username>/harmony-ng-plugin-oppo-bluray",
   "device_type": "bluray",
   "entrypoint": "bin/oppo-bluray",
+  "capabilities": ["state_feedback", "discovery"],
   "config_schema": [
     {
       "key": "ip_address",
-      "label": "Player IP Address",
+      "label": "Player IP Address (leave blank or 'auto' for UDP auto-discovery)",
       "type": "string",
-      "required": true,
-      "placeholder": "192.168.1.100"
+      "required": false,
+      "default": "auto",
+      "placeholder": "auto or 192.168.1.100"
     },
     {
       "key": "port",
-      "label": "TCP Port (23=UDP-203/205, 8102=Magnetar, 48360=BDP-103/105)",
+      "label": "TCP Port (0=auto, 23=UDP-203/205, 8102=Magnetar, 48360=BDP-103/105)",
       "type": "number",
-      "default": 23
+      "default": 0
     }
   ],
   "commands": [
-    "PowerOn", "PowerOff", "PowerToggle",
+    "PowerOn", "PowerOff", "PowerToggle", "QueryStatus", "Discover",
     "Play", "Pause", "Stop", "FastForward", "Rewind",
     "SkipForward", "SkipBackward", "Step", "Slow",
     "DirectionUp", "DirectionDown", "DirectionLeft", "DirectionRight", "Select",
