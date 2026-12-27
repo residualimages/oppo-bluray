@@ -1,33 +1,75 @@
-name: CI Build & Test
-
+name: Build & Release Harmony-NG Plugin
 on:
   push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
-  workflow_dispatch:
+    tags:
+      - "v*"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  test-and-cross-compile:
+  build-and-release:
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
 
-      - name: Compile native binary & run verification suite
+      - name: Run host verification test
         run: |
           make
           python3 tests/test_oppo_bluray.py
           make clean
 
-      - name: Verify MIPS32 cross-compilation (v4 & v4-time64)
+      - name: Download Bootlin MIPS32 BE toolchains (v4 & v4-time64)
         run: |
           mkdir -p /tmp/tc/v4 /tmp/tc/t64
           curl -fsSL https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2017.05-toolchains-1-1.tar.bz2 | tar -xj --strip-components=1 -C /tmp/tc/v4
           curl -fsSL https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2026.08-1.tar.xz | tar -xJ --strip-components=1 -C /tmp/tc/t64
-          /tmp/tc/v4/bin/mips-linux-gcc -Os -Wall -Wextra -std=c99 -s main.c -o /tmp/oppo-bluray-v4
-          /tmp/tc/t64/bin/mips-linux-gcc -Os -Wall -Wextra -std=c99 -s main.c -o /tmp/oppo-bluray-v4-time64
-          file /tmp/oppo-bluray-v4 /tmp/oppo-bluray-v4-time64
+
+      - name: Build v4 and v4-time64 plugin tarballs
+        run: |
+          mkdir -p dist
+
+          mkdir -p stage-v4/bin
+          cp manifest.json stage-v4/
+          /tmp/tc/v4/bin/mips-linux-gcc -Os -Wall -std=c99 -s             main.c -o stage-v4/bin/oppo-bluray
+          tar -czf dist/oppo-bluray-plugin.tar.gz -C stage-v4 manifest.json bin
+
+          mkdir -p stage-t64/bin
+          python3 -c 'import json; m=json.load(open("manifest.json")); m["platform"]="v4-time64"; json.dump(m, open("stage-t64/manifest.json","w"), indent=2)'
+          /tmp/tc/t64/bin/mips-linux-gcc -Os -Wall -std=c99 -s             main.c -o stage-t64/bin/oppo-bluray
+          tar -czf dist/oppo-bluray-plugin-v4-time64.tar.gz -C stage-t64 manifest.json bin
+
+      - name: Generate repository.json
+        run: |
+          python3 - << 'EOF'
+          import hashlib, json, os
+          m = json.load(open("manifest.json"))
+          tag = os.environ["GITHUB_REF_NAME"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          def sha(p): return hashlib.sha256(open(p, "rb").read()).hexdigest()
+          entry = {
+              "id": m["id"],
+              "name": m["name"],
+              "version": m["version"],
+              "description": m["description"],
+              "author": m["author"],
+              "device_type": m["device_type"],
+              "url": f"https://github.com/{repo}/releases/download/{tag}/oppo-bluray-plugin.tar.gz",
+              "sha256": sha("dist/oppo-bluray-plugin.tar.gz"),
+              "platforms": {
+                  "v4-time64": {
+                      "url": f"https://github.com/{repo}/releases/download/{tag}/oppo-bluray-plugin-v4-time64.tar.gz",
+                      "sha256": sha("dist/oppo-bluray-plugin-v4-time64.tar.gz")
+                  }
+              }
+          }
+          json.dump({"plugins": [entry]}, open("repository.json", "w"), indent=2)
+          EOF
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/oppo-bluray-plugin.tar.gz
+            dist/oppo-bluray-plugin-v4-time64.tar.gz
+            repository.json
