@@ -1,0 +1,40 @@
+{
+  "id": "oppo-bluray",
+  "name": "OPPO / Magnetar Blu-ray IP Control",
+  "version": "1.0.0",
+  "description": "Local TCP/IP control for OPPO (UDP-203/205, BDP-103/105), Magnetar (UDP800/900), and compatible 4K Blu-ray players.",
+  "author": "Community",
+  "license": "MIT",
+  "homepage": "https://github.com/<your-username>/harmony-ng-plugin-oppo-bluray",
+  "device_type": "bluray",
+  "entrypoint": "bin/oppo-bluray",
+  "config_schema": [
+    {
+      "key": "ip_address",
+      "label": "Player IP Address",
+      "type": "string",
+      "required": true,
+      "placeholder": "192.168.1.100"
+    },
+    {
+      "key": "port",
+      "label": "TCP Port (23=UDP-203/205, 8102=Magnetar, 48360=BDP-103/105)",
+      "type": "number",
+      "default": 23
+    }
+  ],
+  "commands": [
+    "PowerOn", "PowerOff", "PowerToggle",
+    "Play", "Pause", "Stop", "FastForward", "Rewind",
+    "SkipForward", "SkipBackward", "Step", "Slow",
+    "DirectionUp", "DirectionDown", "DirectionLeft", "DirectionRight", "Select",
+    "Home", "Menu", "PopupMenu", "Return", "Setup", "Option", "Info",
+    "Eject", "Audio", "Subtitle", "Angle", "Zoom", "Repeat", "ABRepeat",
+    "PureAudio", "Dimmer", "Resolution", "HDR", "3D", "Picture", "AVSync",
+    "Input", "PageUp", "PageDown",
+    "Number0", "Number1", "Number2", "Number3", "Number4",
+    "Number5", "Number6", "Number7", "Number8", "Number9",
+    "Red", "Green", "Yellow", "Blue",
+    "VolumeUp", "VolumeDown", "Mute"
+  ]
+}
