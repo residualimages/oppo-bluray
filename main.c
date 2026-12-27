@@ -116,9 +116,9 @@ typedef struct {
     char ip[64];
     int port;
     char device_id[64];
-    char power[16];     /* "on", "off", "unknown" */
-    char playback[24];  /* "playing", "paused", "stopped", "disc_loading", "open", "unknown" */
-    char last_query[8]; /* "QPW", "QPL", or "" */
+    char power[16];
+    char playback[24];
+    char last_query[8];
     time_t last_poll;
     char rx_buf[512];
     size_t rx_len;
@@ -303,7 +303,6 @@ static void handle_discovery_packet(int dfd, int ufd) {
     if (n <= 0) return;
     buf[n] = '\0';
 
-    /* Ignore our own M-SEARCH probe */
     if (strncmp(buf, "M-SEARCH", 8) == 0) return;
 
     char ip[64];
@@ -407,7 +406,6 @@ static int send_wire(player_conn_t *c, const char *code) {
     if (c->fd < 0) {
         c->fd = open_tcp_socket(c->ip, c->port);
         if (c->fd < 0) return -1;
-        /* Enable verbose status updates (Level 2) on fresh connection */
         const char *init_cmd = "#SVM 2\r";
         (void)send(c->fd, init_cmd, strlen(init_cmd), 0);
     }
@@ -434,8 +432,6 @@ static int send_wire(player_conn_t *c, const char *code) {
 
 static void parse_oppo_line(int ufd, player_conn_t *c, const char *line) {
     int changed = 0;
-
-    /* Unsolicited updates (@UPW 1 / @UPW 0, @UPL PLAY / @UPL PAUSE / @UPL STOP) */
     if (strncmp(line, "@UPW ", 5) == 0) {
         const char *v = line + 5;
         const char *np = (strncmp(v, "1", 1) == 0 || strncmp(v, "ON", 2) == 0) ? "on" : "off";
@@ -599,7 +595,6 @@ int main(int argc, char **argv) {
         struct timeval tv = {.tv_sec = 1, .tv_usec = 0};
         int sel = select(maxfd + 1, &rfds, NULL, NULL, &tv);
 
-        /* 1. Handle incoming Harmony-NG UNIX datagrams */
         if (sel > 0 && FD_ISSET(ufd, &rfds)) {
             struct sockaddr_un peer;
             socklen_t plen = sizeof(peer);
@@ -627,7 +622,6 @@ int main(int argc, char **argv) {
                     json_get_string(buf, "device_id", dev_id, sizeof(dev_id));
                     int port = json_get_int(buf, "port", 0);
 
-                    /* Auto-resolve IP/Port from UDP discovery if blank or "auto" */
                     if (!ip[0] || strcmp(ip, "auto") == 0) {
                         for (int i = 0; i < MAX_DISCOVERED; i++) {
                             if (g_discovered[i].in_use) {
@@ -658,12 +652,10 @@ int main(int argc, char **argv) {
             }
         }
 
-        /* 2. Handle UDP discovery packets */
         if (sel > 0 && dfd >= 0 && FD_ISSET(dfd, &rfds)) {
             handle_discovery_packet(dfd, ufd);
         }
 
-        /* 3. Drain unsolicited/solicited TCP replies + periodic QPW/QPL keep-alive polling */
         time_t now = time(NULL);
         for (int i = 0; i < MAX_PLAYERS; i++) {
             player_conn_t *c = &g_conns[i];
