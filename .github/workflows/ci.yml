@@ -31,3 +31,4 @@ jobs:
           /tmp/tc/mips32--uclibc--stable-2017.05-1/bin/mips-linux-gcc -Os -Wall -Wextra -std=c99 -s oppo-bluray/main.c -o /tmp/oppo-bluray-v4
           /tmp/tc/mips32--uclibc--stable-2026.08-1/bin/mips-linux-gcc -Os -Wall -Wextra -std=c99 -s oppo-bluray/main.c -o /tmp/oppo-bluray-v4-time64
           file /tmp/oppo-bluray-v4 /tmp/oppo-bluray-v4-time64
+          
