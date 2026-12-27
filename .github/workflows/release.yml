@@ -36,7 +36,7 @@ jobs:
           tar -czf dist/oppo-bluray-plugin.tar.gz -C stage-v4 manifest.json bin
 
           mkdir -p stage-t64/bin
-          python3 -c 'import json; m=json.load(open("manifest.json")); m["platform"]="v4-time64"; json.dump(m, open("stage-t64/manifest.json","w"), indent=2)'
+          python3 -c 'import json; m=json.load(open("manifest.json")); m["platform"]="v4-time64"; m["min_harmony_version"]="4.0.0"; json.dump(m, open("stage-t64/manifest.json","w"), indent=2)'
           /tmp/tc/t64/bin/mips-linux-gcc -Os -Wall -std=c99 -s \
             main.c -o stage-t64/bin/oppo-bluray
           tar -czf dist/oppo-bluray-plugin-v4-time64.tar.gz -C stage-t64 manifest.json bin
@@ -49,7 +49,7 @@ jobs:
           tag = os.environ["GITHUB_REF_NAME"]
           repo = os.environ["GITHUB_REPOSITORY"]
           def sha(p): return hashlib.sha256(open(p, "rb").read()).hexdigest()
-          base = {
+          entry = {
               "id": m["id"],
               "name": m["name"],
               "version": m["version"],
@@ -58,18 +58,23 @@ jobs:
               "license": m.get("license", "MIT"),
               "homepage": m.get("homepage", f"https://github.com/{repo}"),
               "device_type": m["device_type"],
-          }
-          entry_v4 = dict(base, **{
               "platform": "v4",
-              "url": f"https://github.com/{repo}/releases/download/{tag}/oppo-bluray-plugin.tar.gz",
+              "download_url": f"https://github.com/{repo}/releases/download/{tag}/oppo-bluray-plugin.tar.gz",
               "sha256": sha("dist/oppo-bluray-plugin.tar.gz"),
-          })
-          entry_t64 = dict(base, **{
-              "platform": "v4-time64",
-              "url": f"https://github.com/{repo}/releases/download/{tag}/oppo-bluray-plugin-v4-time64.tar.gz",
-              "sha256": sha("dist/oppo-bluray-plugin-v4-time64.tar.gz"),
-          })
-          json.dump({"plugins": [entry_t64, entry_v4]}, open("repository.json", "w"), indent=2)
+              "next": [
+                  {
+                      "version": m["version"],
+                      "min_harmony_version": "4.0.0",
+                      "platform": "v4-time64",
+                      "download_url": f"https://github.com/{repo}/releases/download/{tag}/oppo-bluray-plugin-v4-time64.tar.gz",
+                      "sha256": sha("dist/oppo-bluray-plugin-v4-time64.tar.gz"),
+                  }
+              ]
+          }
+          json.dump({
+              "name": "OPPO / Magnetar Blu-ray Community Repository",
+              "plugins": [entry]
+          }, open("repository.json", "w"), indent=2)
           EOF
 
       - name: Publish GitHub Release
