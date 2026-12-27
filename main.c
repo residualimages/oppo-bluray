@@ -1,3 +1,6 @@
+#define _DEFAULT_SOURCE
+#define _BSD_SOURCE
+#define _GNU_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include <arpa/inet.h>
 #include <errno.h>
@@ -22,6 +25,11 @@
 #define DISCOVERY_MCAST    "239.255.255.251"
 #define DISCOVERY_PORT     7624
 #define POLL_INTERVAL_SEC  5
+
+struct oppo_ip_mreq {
+    struct in_addr imr_multiaddr;
+    struct in_addr imr_interface;
+};
 
 static volatile sig_atomic_t g_running = 1;
 
@@ -262,7 +270,7 @@ static int setup_discovery_socket(int port) {
         return -1;
     }
 
-    struct ip_mreq mreq;
+    struct oppo_ip_mreq mreq;
     memset(&mreq, 0, sizeof(mreq));
     mreq.imr_multiaddr.s_addr = inet_addr(DISCOVERY_MCAST);
     mreq.imr_interface.s_addr = htonl(INADDR_ANY);
@@ -315,7 +323,7 @@ static void handle_discovery_packet(int dfd, int ufd) {
         snprintf(model, sizeof(model), "Magnetar UDP800/900");
     } else if (strstr(buf, "BDP-103") || strstr(buf, "BDP-105") || strstr(buf, "48360")) {
         port = 48360;
-        snprintf(model, sizeof(model), "OPPO BDP-103/105");
+                snprintf(model, sizeof(model), "OPPO BDP-103/105");
     }
 
     const char *p_port = strstr(buf, "Port:");
