@@ -3,9 +3,9 @@
   "name": "OPPO / Magnetar Blu-ray IP Control",
   "version": "1.1.0",
   "description": "Persistent TCP/IP control, live status feedback, and UDP auto-discovery for OPPO, Magnetar, and compatible 4K Blu-ray players.",
-  "author": "Community",
+  "author": "residualimages",
   "license": "MIT",
-  "homepage": "https://github.com/<your-username>/harmony-ng-plugin-oppo-bluray",
+  "homepage": "https://github.com/residualimages/oppo-bluray",
   "device_type": "bluray",
   "entrypoint": "bin/oppo-bluray",
   "capabilities": [
