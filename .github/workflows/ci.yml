@@ -19,16 +19,15 @@ jobs:
 
       - name: Compile native binary & run verification suite
         run: |
-          make -C oppo-bluray
+          make
           python3 tests/test_oppo_bluray.py
-          make -C oppo-bluray clean
+          make clean
 
       - name: Verify MIPS32 cross-compilation (v4 & v4-time64)
         run: |
           mkdir -p /tmp/tc
-          curl -fsSL https://bootlin.com | tar -xj -C /tmp/tc
-          curl -fsSL https://bootlin.com | tar -xJ -C /tmp/tc
-          /tmp/tc/mips32--uclibc--stable-2017.05-1/bin/mips-linux-gcc -Os -Wall -Wextra -std=c99 -s oppo-bluray/main.c -o /tmp/oppo-bluray-v4
-          /tmp/tc/mips32--uclibc--stable-2026.08-1/bin/mips-linux-gcc -Os -Wall -Wextra -std=c99 -s oppo-bluray/main.c -o /tmp/oppo-bluray-v4-time64
+          curl -fsSL https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2017.05-1.tar.bz2 | tar -xj -C /tmp/tc
+          curl -fsSL https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2026.08-1.tar.xz | tar -xJ -C /tmp/tc
+          /tmp/tc/mips32--uclibc--stable-2017.05-1/bin/mips-linux-gcc -Os -Wall -Wextra -std=c99 -s main.c -o /tmp/oppo-bluray-v4
+          /tmp/tc/mips32--uclibc--stable-2026.08-1/bin/mips-linux-gcc -Os -Wall -Wextra -std=c99 -s main.c -o /tmp/oppo-bluray-v4-time64
           file /tmp/oppo-bluray-v4 /tmp/oppo-bluray-v4-time64
-          
