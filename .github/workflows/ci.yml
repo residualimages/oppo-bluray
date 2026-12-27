@@ -25,9 +25,9 @@ jobs:
 
       - name: Verify MIPS32 cross-compilation (v4 & v4-time64)
         run: |
-          mkdir -p /tmp/tc
-          curl -fsSL https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2017.05-toolchains-1-1.tar.bz2 | tar -xj -C /tmp/tc
-          curl -fsSL https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2026.08-1.tar.xz | tar -xJ -C /tmp/tc
-          /tmp/tc/mips32--uclibc--stable-2017.05-toolchains-1-1/bin/mips-linux-gcc -Os -Wall -Wextra -std=c99 -s main.c -o /tmp/oppo-bluray-v4
-          /tmp/tc/mips32--uclibc--stable-2026.08-1/bin/mips-linux-gcc -Os -Wall -Wextra -std=c99 -s main.c -o /tmp/oppo-bluray-v4-time64
+          mkdir -p /tmp/tc/v4 /tmp/tc/t64
+          curl -fsSL https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2017.05-toolchains-1-1.tar.bz2 | tar -xj --strip-components=1 -C /tmp/tc/v4
+          curl -fsSL https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2026.08-1.tar.xz | tar -xJ --strip-components=1 -C /tmp/tc/t64
+          /tmp/tc/v4/bin/mips-linux-gcc -Os -Wall -Wextra -std=c99 -s main.c -o /tmp/oppo-bluray-v4
+          /tmp/tc/t64/bin/mips-linux-gcc -Os -Wall -Wextra -std=c99 -s main.c -o /tmp/oppo-bluray-v4-time64
           file /tmp/oppo-bluray-v4 /tmp/oppo-bluray-v4-time64
