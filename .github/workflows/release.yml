@@ -22,8 +22,8 @@ jobs:
       - name: Download Bootlin MIPS32 BE toolchains (v4 & v4-time64)
         run: |
           mkdir -p /tmp/tc/v4 /tmp/tc/t64
-          curl -fsSL "https://bootlin.com" | tar -xj --strip-components=1 -C /tmp/tc/v4
-          curl -fsSL "https://bootlin.com" | tar -xJ --strip-components=1 -C /tmp/tc/t64
+          curl -fsSL "https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2017.05-toolchains-1-1.tar.bz2" | tar -xj --strip-components=1 -C /tmp/tc/v4
+          curl -fsSL "https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2026.08-1.tar.xz" | tar -xJ --strip-components=1 -C /tmp/tc/t64
 
       - name: Build v4 and v4-time64 plugin tarballs
         run: |
@@ -56,17 +56,17 @@ jobs:
               "description": m["description"],
               "author": m["author"],
               "license": m.get("license", "MIT"),
-              "homepage": m.get("homepage", f"https://github.com{repo}"),
+              "homepage": m.get("homepage", f"https://github.com/{repo}"),
               "device_type": m["device_type"],
           }
           entry_v4 = dict(base, **{
               "platform": "v4",
-              "url": f"https://github.com{repo}/releases/download/{tag}/oppo-bluray-plugin.tar.gz",
+              "url": f"https://github.com/{repo}/releases/download/{tag}/oppo-bluray-plugin.tar.gz",
               "sha256": sha("dist/oppo-bluray-plugin.tar.gz"),
           })
           entry_t64 = dict(base, **{
               "platform": "v4-time64",
-              "url": f"https://github.com{repo}/releases/download/{tag}/oppo-bluray-plugin-v4-time64.tar.gz",
+              "url": f"https://github.com/{repo}/releases/download/{tag}/oppo-bluray-plugin-v4-time64.tar.gz",
               "sha256": sha("dist/oppo-bluray-plugin-v4-time64.tar.gz"),
           })
           json.dump({"plugins": [entry_t64, entry_v4]}, open("repository.json", "w"), indent=2)
