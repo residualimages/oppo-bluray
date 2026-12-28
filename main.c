@@ -24,7 +24,9 @@
 #define MAX_DISCOVERED     8
 #define DISCOVERY_MCAST    "239.255.255.251"
 #define DISCOVERY_PORT     7624
+#define SSDP_PORT          1900
 #define POLL_INTERVAL_SEC  5
+#define PROBE_INTERVAL_SEC 15
 
 struct oppo_ip_mreq {
     struct in_addr imr_multiaddr;
@@ -187,6 +189,12 @@ static int json_get_int(const char *json, const char *key, int def_val) {
     return (end != p) ? (int)v : def_val;
 }
 
+static int is_auto_ip(const char *ip) {
+    if (!ip || !ip[0]) return 1;
+    if (strcmp(ip, "auto") == 0 || strcmp(ip, "AUTO") == 0 || strcmp(ip, "Auto") == 0) return 1;
+    return 0;
+}
+
 static void send_harmony_json(int ufd, const char *json) {
     const char *env_state = getenv("HARMONY_STATE_SOCKET");
     if (env_state && env_state[0]) {
@@ -246,11 +254,13 @@ static void record_discovered(int ufd, const char *ip, int port, const char *mod
              (model && model[0]) ? model : "OPPO/Magnetar Player");
     g_discovered[slot].last_seen = time(NULL);
     if (changed) {
+        fprintf(stderr, "[oppo-bluray] discovered %s at %s:%d\n",
+                g_discovered[slot].model, ip, port);
         emit_discovery(ufd);
     }
 }
 
-static int setup_discovery_socket(int port) {
+static int setup_discovery_socket(int bind_port, int join_mcast) {
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
     if (fd < 0) return -1;
 
@@ -263,25 +273,28 @@ static int setup_discovery_socket(int port) {
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
-    addr.sin_port = htons((uint16_t)port);
+    addr.sin_port = htons((uint16_t)bind_port);
 
     if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
         close(fd);
         return -1;
     }
 
-    struct oppo_ip_mreq mreq;
-    memset(&mreq, 0, sizeof(mreq));
-    mreq.imr_multiaddr.s_addr = inet_addr(DISCOVERY_MCAST);
-    mreq.imr_interface.s_addr = htonl(INADDR_ANY);
-    (void)setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof(mreq));
+    if (join_mcast) {
+        struct oppo_ip_mreq mreq;
+        memset(&mreq, 0, sizeof(mreq));
+        mreq.imr_multiaddr.s_addr = inet_addr(DISCOVERY_MCAST);
+        mreq.imr_interface.s_addr = htonl(INADDR_ANY);
+        (void)setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof(mreq));
+    }
 
     return fd;
 }
 
-static void send_discovery_probe(int dfd, int port) {
+static void send_discovery_probes(int dfd, int oppo_port, int ssdp_port) {
     if (dfd < 0) return;
-    const char *probe =
+
+    const char *oppo_probe =
         "M-SEARCH * HTTP/1.1\r\n"
         "HOST: 239.255.255.251:7624\r\n"
         "MAN: \"ssdp:discover\"\r\n"
@@ -292,48 +305,132 @@ static void send_discovery_probe(int dfd, int port) {
     memset(&maddr, 0, sizeof(maddr));
     maddr.sin_family = AF_INET;
     maddr.sin_addr.s_addr = inet_addr(DISCOVERY_MCAST);
-    maddr.sin_port = htons((uint16_t)port);
-    (void)sendto(dfd, probe, strlen(probe), 0, (struct sockaddr *)&maddr, sizeof(maddr));
+    maddr.sin_port = htons((uint16_t)oppo_port);
+    (void)sendto(dfd, oppo_probe, strlen(oppo_probe), 0, (struct sockaddr *)&maddr, sizeof(maddr));
 
     struct sockaddr_in baddr;
     memset(&baddr, 0, sizeof(baddr));
     baddr.sin_family = AF_INET;
     baddr.sin_addr.s_addr = htonl(INADDR_BROADCAST);
-    baddr.sin_port = htons((uint16_t)port);
-    (void)sendto(dfd, probe, strlen(probe), 0, (struct sockaddr *)&baddr, sizeof(baddr));
+    baddr.sin_port = htons((uint16_t)oppo_port);
+    (void)sendto(dfd, oppo_probe, strlen(oppo_probe), 0, (struct sockaddr *)&baddr, sizeof(baddr));
+
+    if (ssdp_port > 0) {
+        const char *ssdp_probe =
+            "M-SEARCH * HTTP/1.1\r\n"
+            "HOST: 239.255.255.250:1900\r\n"
+            "MAN: \"ssdp:discover\"\r\n"
+            "MX: 1\r\n"
+            "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n";
+
+        struct sockaddr_in saddr;
+        memset(&saddr, 0, sizeof(saddr));
+        saddr.sin_family = AF_INET;
+        saddr.sin_addr.s_addr = inet_addr("239.255.255.250");
+        saddr.sin_port = htons((uint16_t)ssdp_port);
+        (void)sendto(dfd, ssdp_probe, strlen(ssdp_probe), 0, (struct sockaddr *)&saddr, sizeof(saddr));
+    }
 }
 
-static void handle_discovery_packet(int dfd, int ufd) {
-    char buf[1024];
+static int probe_tcp_port(const char *ip, int port) {
+    char port_str[16];
+    snprintf(port_str, sizeof(port_str), "%d", port);
+
+    struct addrinfo hints, *res = NULL;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+
+    if (getaddrinfo(ip, port_str, &hints, &res) != 0 || !res) return 0;
+
+    int fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+    if (fd < 0) {
+        freeaddrinfo(res);
+        return 0;
+    }
+
+    int flags = fcntl(fd, F_GETFL, 0);
+    fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+
+    int rc = connect(fd, res->ai_addr, res->ai_addrlen);
+    if (rc < 0 && errno == EINPROGRESS) {
+        fd_set wfds;
+        FD_ZERO(&wfds);
+        FD_SET(fd, &wfds);
+        struct timeval tv = {.tv_sec = 0, .tv_usec = 350000};
+        rc = select(fd + 1, NULL, &wfds, NULL, &tv);
+        if (rc > 0) {
+            int so_err = 0;
+            socklen_t len = sizeof(so_err);
+            getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_err, &len);
+            rc = (so_err == 0) ? 0 : -1;
+        } else {
+            rc = -1;
+        }
+    }
+    freeaddrinfo(res);
+    close(fd);
+    return (rc == 0);
+}
+
+static int detect_player_port(const char *ip, int hint_port) {
+    if (hint_port > 0 && probe_tcp_port(ip, hint_port)) return hint_port;
+    static const int k_ports[] = {23, 8102, 48360};
+    for (int i = 0; i < 3; i++) {
+        if (k_ports[i] != hint_port && probe_tcp_port(ip, k_ports[i])) {
+            return k_ports[i];
+        }
+    }
+    return (hint_port > 0) ? hint_port : 23;
+}
+
+static void handle_discovery_packet(int sock_fd, int ufd) {
+    char buf[1536];
     struct sockaddr_in src;
     socklen_t slen = sizeof(src);
-    ssize_t n = recvfrom(dfd, buf, sizeof(buf) - 1, 0, (struct sockaddr *)&src, &slen);
+    ssize_t n = recvfrom(sock_fd, buf, sizeof(buf) - 1, 0, (struct sockaddr *)&src, &slen);
     if (n <= 0) return;
     buf[n] = '\0';
 
     if (strncmp(buf, "M-SEARCH", 8) == 0) return;
 
+    int is_oppo_family = (
+        strstr(buf, "OPPO") != NULL || strstr(buf, "oppo") != NULL ||
+        strstr(buf, "UDP-203") != NULL || strstr(buf, "UDP-205") != NULL ||
+        strstr(buf, "BDP-103") != NULL || strstr(buf, "BDP-105") != NULL ||
+        strstr(buf, "BDP-93") != NULL || strstr(buf, "BDP-95") != NULL ||
+        strstr(buf, "Magnetar") != NULL || strstr(buf, "MAGNETAR") != NULL ||
+        strstr(buf, "UDP800") != NULL || strstr(buf, "UDP900") != NULL ||
+        strstr(buf, "Reavon") != NULL || strstr(buf, "REAVON") != NULL ||
+        strstr(buf, "UBR-X") != NULL || strstr(buf, "BlurayControl") != NULL
+    );
+    if (!is_oppo_family) return;
+
     char ip[64];
     inet_ntop(AF_INET, &src.sin_addr, ip, sizeof(ip));
 
-    int port = 23;
+    int hint_port = 23;
     char model[64] = "OPPO UDP-203/205";
-    if (strstr(buf, "Magnetar") || strstr(buf, "MAGNETAR") || strstr(buf, "8102")) {
-        port = 8102;
+    if (strstr(buf, "Magnetar") || strstr(buf, "MAGNETAR") || strstr(buf, "UDP800") || strstr(buf, "UDP900") || strstr(buf, "8102")) {
+        hint_port = 8102;
         snprintf(model, sizeof(model), "Magnetar UDP800/900");
     } else if (strstr(buf, "BDP-103") || strstr(buf, "BDP-105") || strstr(buf, "48360")) {
-        port = 48360;
-                snprintf(model, sizeof(model), "OPPO BDP-103/105");
+        hint_port = 48360;
+        snprintf(model, sizeof(model), "OPPO BDP-103/105");
+    } else if (strstr(buf, "Reavon") || strstr(buf, "REAVON") || strstr(buf, "UBR-X")) {
+        hint_port = 23;
+        snprintf(model, sizeof(model), "Reavon UBR-X100/X200");
     }
 
     const char *p_port = strstr(buf, "Port:");
     if (!p_port) p_port = strstr(buf, "PORT=");
     if (p_port) {
         int parsed = atoi(p_port + 5);
-        if (parsed > 0 && parsed <= 65535) port = parsed;
+        if (parsed > 0 && parsed <= 65535) hint_port = parsed;
     }
 
-    record_discovered(ufd, ip, port, model);
+    int verified_port = detect_player_port(ip, hint_port);
+    record_discovered(ufd, ip, verified_port, model);
 }
 
 static void configure_keepalive(int fd) {
@@ -558,6 +655,12 @@ int main(int argc, char **argv) {
         disc_port = atoi(env_dport);
     }
 
+    int ssdp_port = SSDP_PORT;
+    const char *env_sport = getenv("OPPO_SSDP_PORT");
+    if (env_sport) {
+        ssdp_port = atoi(env_sport);
+    }
+
     mkdir("/tmp/plugins", 0755);
     unlink(sock_path);
 
@@ -578,8 +681,10 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    int dfd = setup_discovery_socket(disc_port);
-    send_discovery_probe(dfd, disc_port);
+    int dfd = setup_discovery_socket(disc_port, 1);
+    int pfd = setup_discovery_socket(0, 0);
+    time_t last_probe = time(NULL);
+    send_discovery_probes(pfd >= 0 ? pfd : dfd, disc_port, ssdp_port);
 
     char buf[2048];
     while (g_running) {
@@ -591,6 +696,10 @@ int main(int argc, char **argv) {
         if (dfd >= 0) {
             FD_SET(dfd, &rfds);
             if (dfd > maxfd) maxfd = dfd;
+        }
+        if (pfd >= 0) {
+            FD_SET(pfd, &rfds);
+            if (pfd > maxfd) maxfd = pfd;
         }
 
         for (int i = 0; i < MAX_PLAYERS; i++) {
@@ -621,7 +730,7 @@ int main(int argc, char **argv) {
                 json_get_string(buf, "command", cmd, sizeof(cmd));
 
                 if (strcmp(action, "discover") == 0 || strcmp(cmd, "Discover") == 0) {
-                    send_discovery_probe(dfd, disc_port);
+                    send_discovery_probes(pfd >= 0 ? pfd : dfd, disc_port, ssdp_port);
                     emit_discovery(ufd);
                 } else if (strcmp(action, "release") != 0 && cmd[0]) {
                     char ip[64] = {0};
@@ -630,18 +739,19 @@ int main(int argc, char **argv) {
                     json_get_string(buf, "device_id", dev_id, sizeof(dev_id));
                     int port = json_get_int(buf, "port", 0);
 
-                    if (!ip[0] || strcmp(ip, "auto") == 0) {
+                    if (is_auto_ip(ip)) {
+                        ip[0] = '\0';
                         for (int i = 0; i < MAX_DISCOVERED; i++) {
                             if (g_discovered[i].in_use) {
                                 snprintf(ip, sizeof(ip), "%s", g_discovered[i].ip);
-                                if (port <= 0) port = g_discovered[i].port;
+                                if (port <= 0 || port == 23) port = g_discovered[i].port;
                                 break;
                             }
                         }
                     }
                     if (port <= 0) port = 23;
 
-                    if (ip[0] && strcmp(ip, "auto") != 0) {
+                    if (!is_auto_ip(ip)) {
                         player_conn_t *c = get_or_create_conn(ip, port, dev_id);
                         if (strcmp(cmd, "QueryStatus") == 0 || strcmp(cmd, "RefreshState") == 0) {
                             (void)send_wire(c, "QPW");
@@ -654,7 +764,8 @@ int main(int argc, char **argv) {
                             }
                         }
                     } else {
-                        send_discovery_probe(dfd, disc_port);
+                        fprintf(stderr, "[oppo-bluray] auto-discovery pending; sending probes\n");
+                        send_discovery_probes(pfd >= 0 ? pfd : dfd, disc_port, ssdp_port);
                     }
                 }
             }
@@ -663,8 +774,20 @@ int main(int argc, char **argv) {
         if (sel > 0 && dfd >= 0 && FD_ISSET(dfd, &rfds)) {
             handle_discovery_packet(dfd, ufd);
         }
+        if (sel > 0 && pfd >= 0 && FD_ISSET(pfd, &rfds)) {
+            handle_discovery_packet(pfd, ufd);
+        }
 
         time_t now = time(NULL);
+        int have_discovered = 0;
+        for (int i = 0; i < MAX_DISCOVERED; i++) {
+            if (g_discovered[i].in_use) { have_discovered = 1; break; }
+        }
+        if (!have_discovered && (now - last_probe) >= PROBE_INTERVAL_SEC) {
+            last_probe = now;
+            send_discovery_probes(pfd >= 0 ? pfd : dfd, disc_port, ssdp_port);
+        }
+
         for (int i = 0; i < MAX_PLAYERS; i++) {
             player_conn_t *c = &g_conns[i];
             if (!c->in_use) continue;
@@ -685,6 +808,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < MAX_PLAYERS; i++) {
         if (g_conns[i].in_use) close_conn(&g_conns[i]);
     }
+    if (pfd >= 0) close(pfd);
     if (dfd >= 0) close(dfd);
     close(ufd);
     unlink(sock_path);
