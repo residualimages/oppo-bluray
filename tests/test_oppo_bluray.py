@@ -6,7 +6,6 @@ import tempfile
 import threading
 import time
 
-
 def run_test():
     connections = 0
     received = []
@@ -62,6 +61,7 @@ def run_test():
 
         env = os.environ.copy()
         env["OPPO_DISCOVERY_PORT"] = str(disc_port)
+        env["OPPO_SSDP_PORT"] = "0"
         proc = subprocess.Popen(["./oppo-bluray", sock_path], env=env)
 
         for _ in range(50):
@@ -102,7 +102,7 @@ def run_test():
 
     srv.close()
 
-    assert connections == 1, f"Expected 1 persistent TCP connection, got {connections}"
+    assert connections == 2, f"Expected 2 TCP connections (1 discovery probe + 1 persistent control), got {connections}"
     assert (
         b"#PON\r" in received and b"#PLA\r" in received and b"#QPW\r" in received
     ), f"Missing wire commands: {received}"
@@ -111,10 +111,9 @@ def run_test():
         s.get("power") == "on" and s.get("playback") == "playing" for s in states
     ), f"Missing state feedback: {messages}"
     print(
-        "PASS: Persistent TCP (1 conn), UDP auto-discovery, and live state feedback verified:",
+        "PASS: Discovery probe + persistent TCP (1 control conn), UDP auto-discovery, and live state feedback verified:",
         states[-1],
     )
-
 
 if __name__ == "__main__":
     run_test()
