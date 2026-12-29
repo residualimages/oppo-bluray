@@ -19,12 +19,12 @@
 #include <time.h>
 #include <unistd.h>
 
-#define PLUGIN_VERSION "1.1.21"
+#define PLUGIN_VERSION "1.2.0"
 #define DEFAULT_SOCK_PATH "/tmp/plugins/oppo-bluray.sock"
 #define KEEPALIVE_INTERVAL_SEC 15
 #define CONNECT_TIMEOUT_MS 2000
 #define INITIAL_SETTLE_MS 150
-#define MAX_CMD_LEN 32
+#define MAX_CMD_LEN 160
 #define MAX_STR_LEN 128
 #define RECV_BUF_SIZE 1024
 

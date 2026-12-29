@@ -1,7 +1,7 @@
 {
   "id": "oppo-bluray",
   "name": "OPPO / Magnetar Blu-ray IP Control",
-  "version": "1.1.20",
+  "version": "1.2.0",
   "platform": "v4-time64",
   "description": "TCP/IP network control and bidirectional status polling for OPPO (BDP-83, BDP-93/95, BDP-103/105, UDP-203/205) and Magnetar Blu-ray players.",
   "author": "residualimages",

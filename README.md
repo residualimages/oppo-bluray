@@ -1,47 +1,57 @@
 # OPPO / Magnetar Blu-ray IP Control (`oppo-bluray`)
 
-Native TCP/IP control plugin for **Harmony-NG (v4.1+)** supporting **OPPO** (BDP-83, BDP-93/95, BDP-103/105, UDP-203/205) and **Magnetar** (UDP800, UDP900) Blu-ray players over a persistent TCP connection with `#QPW` keep-alive polling.
+TCP/IP network control plugin for **Harmony-NG** (`v4-time64` / Harmony-NG 4.0+) supporting **OPPO Digital** and **Magnetar** Blu-ray disc players.
 
-## Supported Models & Default TCP Ports
+## Supported Players & Default TCP Ports
 
-| Model Series | Default TCP Port | Notes |
-| :--- | :---: | :--- |
-| **OPPO UDP-203 / UDP-205** | `23` | Raw Telnet/ASCII IP control over Ethernet or Wi-Fi |
-| **OPPO BDP-103 / BDP-105** | `48360` | Legacy TCP control port |
-| **OPPO BDP-93 / BDP-95** | `48360` | Legacy TCP control port |
-| **OPPO BDP-83** | `19999` | Requires firmware with RS-232 over IP enabled |
-| **Magnetar UDP800 / UDP900** | `8102` | Compatible OPPO ASCII command set |
+| Brand / Model Series | Default TCP Port | Notes |
+| :--- | :--- | :--- |
+| **OPPO UDP-203 / UDP-205** | `23` | Enable **Network Control** and **Network Standby** in player setup |
+| **OPPO BDP-103 / BDP-103D / BDP-105 / BDP-105D** | `48360` | Enable **Network Control** in player setup |
+| **OPPO BDP-93 / BDP-95** | `48360` | Enable **Network Control** in player setup |
+| **OPPO BDP-83 / BDP-83SE** | `19999` | Requires RS-232/IP bridge or firmware with TCP control |
+| **Magnetar UDP800 / UDP900** | `8102` | Enable **Network Control** and **Network Standby** in player setup |
 
-## Player Preparation
+## Prerequisites on the Blu-ray Player
 
-1. Assign a **static IP address** (or DHCP reservation) to your Blu-ray player.
-2. Enable **Network Standby** on the player so `#PON` (`PowerOn`) can wake the unit over TCP while powered off:
-   - **OPPO UDP-203 / UDP-205:** *Setup -> Network Setup -> Network Control / Standby Mode -> On*
-   - **OPPO BDP-103 / BDP-105:** *Setup -> Device Setup -> Standby Mode -> Network Standby*
+1. Assign a **static IPv4 address** (or DHCP reservation) to your Blu-ray player.
+2. Open the player's **Setup Menu -> Network Setup** and enable:
+   * **Network Control** (`On`)
+   * **Standby Mode -> Network Standby** (`On` — required so discrete `PowerOn` works while the player is turned off)
 
-## Installation on Harmony-NG (v4.1+)
+## Installation on Harmony-NG (`v4-time64`)
 
-1. Open the **Harmony-NG Web UI** (`http://<hub-ip>:8089`) and open **Plugins & Marketplace -> Repositories**.
-2. Add the release URL (or `repository.json` URL), then install **OPPO / Magnetar Blu-ray IP Control** from the **Marketplace** tab.
-3. Open **Device Studio -> Add Device**, choose **OPPO / Magnetar Blu-ray**, and enter:
-   - **Player IP Address** (e.g., `192.168.1.50`)
-   - **TCP Control Port** (`23`, `48360`, `19999`, or `8102`)
-   - **Player Model Series**
+### Option A: Install via Plugin Repository URL (Recommended)
+1. Open the Harmony-NG Web UI (`http://<hub-ip>:8089`) and go to **Plugins & Marketplace -> Repositories**.
+2. Add the `repository.json` URL for the latest release (replace `v1.2.0` with the latest release tag):
+   ```text
+   https://github.com/residualimages/oppo-bluray/releases/download/v1.2.0/repository.json
+   ```
+3. Switch to the **Marketplace** tab, locate **OPPO / Magnetar Blu-ray IP Control**, and click **Install**.
+
+### Option B: Direct Archive Upload
+1. Download `oppo-bluray-v1.2.0-v4-time64.tar.gz` from the [GitHub Releases](https://github.com/residualimages/oppo-bluray/releases) page.
+2. In **Plugins & Marketplace**, click **Upload Archive (`.tar.gz`)** and select the downloaded file.
+
+## Device Configuration
+
+In **Device Studio** (either when adding a new **OPPO / Magnetar Blu-ray** device or when assigning plugin commands to an existing Blu-ray device), configure the two required fields:
+
+* **Player IP Address** — Static IPv4 address of your player (e.g., `192.168.1.50`).
+* **TCP Control Port** — Enter the port for your model series (`23` for UDP-203/205, `48360` for BDP-93/95/103/105, `19999` for BDP-83, or `8102` for Magnetar).
+
+## Protocol & Architecture Details
+
+* **IPC Transport:** Listens on `$HARMONY_SOCKET` (`/tmp/plugins/oppo-bluray.sock`) via `AF_UNIX` `SOCK_DGRAM` and filters `release` actions to prevent double-firing.
+* **Persistent TCP Session:** Maintains a single `TCP_NODELAY` + `SO_KEEPALIVE` socket to the player, settles `150 ms` on initial wake-up so the first command transmits cleanly, sends `#<CMD>` commands immediately, and polls `#QPW` every 15 seconds while idle.
+* **Target Platform:** Built for `v4-time64` (MIPS32 big-endian Atheros AR9330 with uClibc-ng 64-bit `time_t`).
 
 ## Building & Testing Locally
 
-```sh
-# Build native binary
-make
+```bash
+# Build native test binary
+make clean && make
 
-# Run virtual AF_UNIX + mock TCP server integration tests
+# Run virtual AF_UNIX & mock TCP integration tests
 python3 -u tests/test_oppo_bluray.py -v
-```
-
-### Cross-Compiling for the Harmony Hub (MIPS32 Big-Endian / uClibc-ng)
-
-Harmony Hub hardware runs an Atheros AR9330 (MIPS 24Kc big-endian) CPU with uClibc-ng:
-
-```sh
-mips-buildroot-linux-uclibc-gcc -Os -Wall -Wextra -std=c99 -s -o bin/oppo-bluray main.c
 ```
