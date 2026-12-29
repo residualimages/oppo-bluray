@@ -1,52 +1,71 @@
 #!/usr/bin/env python3
-"""
-Mock TCP server test suite for the residualimages/oppo-bluray Harmony-NG daemon.
-
-Validates:
-  1. Single persistent TCP connection reuse across multiple commands (no UDP discovery).
-  2. Initial QPW (power) and QPL (playback) status query parsing upon connect.
-  3. Command translation and delivery (#PON\r, #PLA\r, #PAU\r, #STP\r, etc.).
-  4. Bidirectional status updates for both verbose (@QPW OK ON / @QPL OK PLAY)
-     and concise (@UPW OFF / @UPL PAUSE) OPPO response formats.
-  5. Automatic reconnection after a dropped TCP connection.
-"""
+"""Virtual integration tests for the Harmony-NG v4.1+ oppo-bluray C plugin."""
 
 import json
 import os
+import shutil
 import socket
 import subprocess
-import sys
 import tempfile
 import threading
 import time
 import unittest
 
 
-class MockOppoServer:
-    def __init__(self, verbose_mode: bool = True):
-        self.verbose_mode = verbose_mode
-        self.power_state = "OFF"
-        self.playback_state = "NO DISC"
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+BINARY_PATH = os.path.join(REPO_ROOT, "oppo-bluray")
+
+
+class MockOppoTcpServer:
+    """Simulates an OPPO Blu-ray player over a persistent TCP connection."""
+
+    def __init__(self):
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(5)
+        self.port = self.sock.getsockname()[1]
+
+        self.power = "OFF"
+        self.playback = "NO DISC"
         self.received_commands = []
         self.connection_count = 0
+        self._clients = []
         self._lock = threading.Lock()
-        self._stop_event = threading.Event()
-        self._client_socks = []
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._accept_loop, daemon=True)
 
-        self.srv_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.srv_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.srv_sock.bind(("127.0.0.1", 0))
-        self.srv_sock.listen(5)
-        self.srv_sock.settimeout(0.2)
-        self.port = self.srv_sock.getsockname()[1]
+    def start(self):
+        self._thread.start()
 
-        self.thread = threading.Thread(target=self._accept_loop, daemon=True)
-        self.thread.start()
+    def stop(self):
+        self._stop.set()
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+        self.drop_active_clients()
+        self._thread.join(timeout=2)
+
+    def drop_active_clients(self):
+        with self._lock:
+            clients = list(self._clients)
+            self._clients.clear()
+        for conn in clients:
+            try:
+                conn.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                conn.close()
+            except OSError:
+                pass
 
     def _accept_loop(self):
-        while not self._stop_event.is_set():
+        self.sock.settimeout(0.2)
+        while not self._stop.is_set():
             try:
-                conn, _ = self.srv_sock.accept()
+                conn, _ = self.sock.accept()
             except socket.timeout:
                 continue
             except OSError:
@@ -54,235 +73,178 @@ class MockOppoServer:
 
             with self._lock:
                 self.connection_count += 1
-                self._client_socks.append(conn)
+                self._clients.append(conn)
 
             t = threading.Thread(target=self._client_loop, args=(conn,), daemon=True)
             t.start()
 
-    def _format_reply(self, cmd: str, payload: str) -> bytes:
-        if self.verbose_mode:
-            return f"@{cmd} OK {payload}\r".encode("ascii")
-        return f"@OK {payload}\r".encode("ascii")
-
-    def _client_loop(self, conn: socket.socket):
+    def _client_loop(self, conn):
         conn.settimeout(0.2)
         buf = b""
-        while not self._stop_event.is_set():
-            try:
-                data = conn.recv(1024)
+        try:
+            while not self._stop.is_set():
+                try:
+                    data = conn.recv(1024)
+                except socket.timeout:
+                    continue
+                except OSError:
+                    break
                 if not data:
                     break
                 buf += data
                 while b"\r" in buf:
                     raw, buf = buf.split(b"\r", 1)
-                    line = raw.decode("ascii", errors="replace").strip()
-                    if not line:
+                    cmd = raw.decode("ascii", errors="replace").strip()
+                    if not cmd:
                         continue
-                    self._handle_frame(conn, line)
-            except socket.timeout:
-                continue
+                    with self._lock:
+                        self.received_commands.append(cmd)
+                    resp = self._handle_command(cmd)
+                    if resp:
+                        conn.sendall((resp + "\r").encode("ascii"))
+        finally:
+            with self._lock:
+                if conn in self._clients:
+                    self._clients.remove(conn)
+            try:
+                conn.close()
             except OSError:
-                break
+                pass
 
-    def _handle_frame(self, conn: socket.socket, frame: str):
-        with self._lock:
-            self.received_commands.append(frame)
-
-        if not frame.startswith("#"):
-            return
-        cmd = frame[1:]
-
-        if cmd == "QPW":
-            reply = self._format_reply("QPW", self.power_state)
-        elif cmd == "QPL":
-            reply = self._format_reply("QPL", self.playback_state)
-        elif cmd == "PON":
-            self.power_state = "ON"
-            self.playback_state = "STOP"
-            reply = self._format_reply("PON", "ON")
-        elif cmd == "POF":
-            self.power_state = "OFF"
-            self.playback_state = "NO DISC"
-            reply = self._format_reply("POF", "OFF")
-        elif cmd == "PLA":
-            self.playback_state = "PLAY"
-            reply = self._format_reply("PLA", "PLAY")
-        elif cmd == "PAU":
-            self.playback_state = "PAUSE"
-            reply = self._format_reply("PAU", "PAUSE")
-        elif cmd == "STP":
-            self.playback_state = "STOP"
-            reply = self._format_reply("STP", "STOP")
-        else:
-            reply = f"@{cmd} OK\r".encode("ascii")
-
-        try:
-            conn.sendall(reply)
-        except OSError:
-            pass
-
-    def drop_active_connections(self):
-        with self._lock:
-            for c in self._client_socks:
-                try:
-                    c.close()
-                except OSError:
-                    pass
-            self._client_socks.clear()
-
-    def stop(self):
-        self._stop_event.set()
-        self.drop_active_connections()
-        try:
-            self.srv_sock.close()
-        except OSError:
-            pass
-        self.thread.join(timeout=1.0)
+    def _handle_command(self, cmd):
+        if cmd == "#QPW":
+            return f"@QPW OK {self.power}"
+        if cmd == "#QPL":
+            return f"@QPL OK {self.playback}"
+        if cmd == "#PON":
+            self.power = "ON"
+            return "@PON OK ON"
+        if cmd == "#POF":
+            self.power = "OFF"
+            self.playback = "STOP"
+            return "@POF OK OFF"
+        if cmd == "#PLA":
+            self.power = "ON"
+            self.playback = "PLAY"
+            return "@PLA OK PLAY"
+        if cmd == "#PAU":
+            self.playback = "PAUSE"
+            return "@PAU OK PAUSE"
+        if cmd == "#STP":
+            self.playback = "STOP"
+            return "@STP OK STOP"
+        return f"@{cmd.lstrip('#')} OK"
 
 
-class TestOppoBlurayDaemon(unittest.TestCase):
+class TestOppoBlurayHarmonyNG(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.build_dir = tempfile.mkdtemp(prefix="oppo_bluray_test_")
-        cls.bin_path = os.path.join(cls.build_dir, "oppo-bluray")
-        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-        main_c = os.path.join(repo_root, "main.c")
-        if not os.path.exists(main_c):
-            main_c = os.path.abspath("main.c")
-
-        subprocess.run(
-            ["cc", "-std=c11", "-Wall", "-Wextra", "-O2", main_c, "-o", cls.bin_path],
-            check=True,
-        )
+        if not os.path.exists(BINARY_PATH):
+            subprocess.run(["make"], cwd=REPO_ROOT, check=True)
 
     def setUp(self):
-        self.server = MockOppoServer(verbose_mode=True)
+        self.tmpdir = tempfile.mkdtemp(prefix="oppo_ng_")
+        self.socket_path = os.path.join(self.tmpdir, "oppo-bluray.sock")
+        self.server = MockOppoTcpServer()
+        self.server.start()
+
+        env = os.environ.copy()
+        env["HARMONY_PLUGIN_ID"] = "oppo-bluray"
+        env["HARMONY_SOCKET"] = self.socket_path
+        env["HARMONY_PLUGIN_DATA"] = self.tmpdir
+
         self.proc = subprocess.Popen(
-            [self.bin_path],
-            stdin=subprocess.PIPE,
+            [BINARY_PATH],
+            cwd=REPO_ROOT,
+            env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
-            bufsize=1,
         )
-        self.events = []
-        self._events_lock = threading.Lock()
-        self._reader_thread = threading.Thread(target=self._read_stdout, daemon=True)
-        self._reader_thread.start()
+
+        deadline = time.time() + 3.0
+        while time.time() < deadline and not os.path.exists(self.socket_path):
+            time.sleep(0.05)
+        self.assertTrue(os.path.exists(self.socket_path), "Plugin failed to bind HARMONY_SOCKET")
+
+        self.tx_sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
 
     def tearDown(self):
+        try:
+            self.tx_sock.close()
+        except OSError:
+            pass
         if self.proc.poll() is None:
             self.proc.terminate()
             try:
-                self.proc.wait(timeout=2.0)
+                self.proc.wait(timeout=3)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
-        if self.proc.stdin:
-            self.proc.stdin.close()
         if self.proc.stdout:
             self.proc.stdout.close()
         if self.proc.stderr:
             self.proc.stderr.close()
         self.server.stop()
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
 
-    def _read_stdout(self):
-        assert self.proc.stdout is not None
-        for line in self.proc.stdout:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                evt = json.loads(line)
-                with self._events_lock:
-                    self.events.append(evt)
-            except json.JSONDecodeError:
-                pass
+    def _send_dgram(self, command, action="tap"):
+        payload = {
+            "plugin_id": "oppo-bluray",
+            "device_id": "1",
+            "device_name": "OPPO UDP-203",
+            "hub_name": "Harmony Living",
+            "command": command,
+            "action": action,
+            "value": 0,
+            "ts": int(time.time()),
+            "config": {
+                "ip_address": "127.0.0.1",
+                "port": self.server.port,
+                "model": "udp-20x",
+            },
+        }
+        self.tx_sock.sendto(json.dumps(payload).encode("utf-8"), self.socket_path)
 
-    def _send_ipc(self, payload: dict):
-        assert self.proc.stdin is not None
-        self.proc.stdin.write(json.dumps(payload) + "\n")
-        self.proc.stdin.flush()
-
-    def _wait_for_event(self, predicate, timeout: float = 3.0):
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            with self._events_lock:
-                for evt in self.events:
-                    if predicate(evt):
-                        return evt
+    def _wait_for_command(self, expected, timeout=3.0):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            with self.server._lock:
+                if expected in self.server.received_commands:
+                    return
             time.sleep(0.05)
-        self.fail(f"Timed out waiting for event. Captured events: {self.events}")
+        with self.server._lock:
+            seen = list(self.server.received_commands)
+        self.fail(f"Timed out waiting for {expected!r}. Received: {seen}")
 
-    def test_persistent_connection_and_status_parsing(self):
-        self._send_ipc({
-            "type": "configure",
-            "device_id": "oppo_living_room",
-            "ip_address": "127.0.0.1",
-            "port": self.server.port,
-            "model": "udp-20x",
-        })
+    def test_single_tcp_connection_and_command_dispatch(self):
+        self._send_dgram("PowerOn", action="tap")
+        self._wait_for_command("#QPW")
+        self._wait_for_command("#QPL")
+        self._wait_for_command("#PON")
 
-        # Verify initial connection and QPW/QPL polling
-        self._wait_for_event(
-            lambda e: e.get("type") == "status"
-            and e.get("connected") is True
-            and e.get("power") == "off"
-            and e.get("playback") == "no_disc"
-        )
+        # Release events must be ignored so commands do not double-fire
+        self._send_dgram("Play", action="release")
+        time.sleep(0.15)
+        with self.server._lock:
+            self.assertNotIn("#PLA", self.server.received_commands)
+
+        # Prefixed Harmony-NG keyCode command must map cleanly and reuse the same socket
+        self._send_dgram("PLUGIN:oppo-bluray:Play", action="tap")
+        self._wait_for_command("#PLA")
         self.assertEqual(self.server.connection_count, 1)
 
-        # Send PowerOn and Play over the same persistent socket
-        self._send_ipc({
-            "type": "command",
-            "device_id": "oppo_living_room",
-            "command": "PowerOn",
-        })
-        self._wait_for_event(
-            lambda e: e.get("type") == "ack"
-            and e.get("command") == "PowerOn"
-            and e.get("ok") is True
-        )
-        self._wait_for_event(
-            lambda e: e.get("type") == "status" and e.get("power") == "on"
-        )
-
-        self._send_ipc({
-            "type": "command",
-            "device_id": "oppo_living_room",
-            "command": "Play",
-        })
-        self._wait_for_event(
-            lambda e: e.get("type") == "status" and e.get("playback") == "playing"
-        )
-
-        # Confirm single persistent TCP socket was reused for all commands
+    def test_transparent_reconnect_after_socket_drop(self):
+        self._send_dgram("PowerOn", action="tap")
+        self._wait_for_command("#PON")
         self.assertEqual(self.server.connection_count, 1)
-        self.assertIn("#PON", self.server.received_commands)
-        self.assertIn("#PLA", self.server.received_commands)
 
-    def test_reconnect_on_dropped_socket(self):
-        self._send_ipc({
-            "type": "configure",
-            "device_id": "oppo_theater",
-            "ip_address": "127.0.0.1",
-            "port": self.server.port,
-            "model": "bdp-10x",
-        })
-        self._wait_for_event(
-            lambda e: e.get("type") == "status" and e.get("connected") is True
-        )
+        # Simulate remote player closing idle TCP socket
+        self.server.drop_active_clients()
+        time.sleep(0.15)
 
-        # Drop the TCP connection from the server side
-        self.server.drop_active_connections()
-        self._wait_for_event(
-            lambda e: e.get("type") == "status" and e.get("connected") is False
-        )
-
-        # Daemon should automatically reconnect within RECONNECT_SEC (3s)
-        self._wait_for_event(
-            lambda e: e.get("type") == "status" and e.get("connected") is True,
-            timeout=5.0,
-        )
+        # Next command should transparently reconnect and deliver #STP
+        self._send_dgram("Stop", action="tap")
+        self._wait_for_command("#STP")
         self.assertGreaterEqual(self.server.connection_count, 2)
 
 
