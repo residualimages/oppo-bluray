@@ -56,7 +56,7 @@ jobs:
       - name: Download Bootlin mips32 uClibc-ng toolchains (v4 & v4-time64)
         run: |
           mkdir -p /tmp/tc-v4 /tmp/tc-v4-time64
-          curl -fsSL "https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2017.05-1.tar.bz2" -o /tmp/tc-v4.tar.bz2
+          curl -fsSL "https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2023.11-1.tar.bz2" -o /tmp/tc-v4.tar.bz2
           tar -xjf /tmp/tc-v4.tar.bz2 -C /tmp/tc-v4 --strip-components=1
           curl -fsSL "https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2026.08-1.tar.xz" -o /tmp/tc-v4-time64.tar.xz
           tar -xJf /tmp/tc-v4-time64.tar.xz -C /tmp/tc-v4-time64 --strip-components=1
