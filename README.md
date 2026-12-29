@@ -1,3 +1,5 @@
+> **Note:** This standalone repository is a personal development sandbox. The official, signed plugin and curated device template are maintained in [**Harmony-NG/harmony-ng-plugins**](https://github.com/Harmony-NG/harmony-ng-plugins) (and available directly in the Harmony-NG Hub Marketplace).
+
 # OPPO / Magnetar Blu-ray IP Control (`oppo-bluray`)
 
 TCP/IP network control plugin for **Harmony-NG** (`v4-time64` / Harmony-NG 4.0+) supporting **OPPO Digital** and **Magnetar** Blu-ray disc players.
