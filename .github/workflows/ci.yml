@@ -37,7 +37,7 @@ jobs:
         run: python3 -u tests/test_oppo_bluray.py -v
 
   build-mips:
-    name: Cross-Compile for Harmony Hub (MIPS32 uClibc-ng)
+    name: Cross-Compile for Harmony Hub (MIPS32 uClibc-ng v4 & v4-time64)
     runs-on: ubuntu-latest
     needs: test-virtual
     steps:
@@ -51,33 +51,60 @@ jobs:
       - name: Install QEMU MIPS user-mode emulator
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-user file ca-certificates curl tar bzip2
+          sudo apt-get install -y --no-install-recommends qemu-user file ca-certificates curl tar bzip2 xz-utils
 
-      - name: Download Bootlin mips32 uClibc-ng toolchain
+      - name: Download Bootlin mips32 uClibc-ng toolchains (v4 & v4-time64)
         run: |
-          mkdir -p /tmp/toolchain
-          curl -fsSL "https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2026.08-1.tar.xz" -o /tmp/toolchain/tc.tar.xz
-          tar -xf /tmp/toolchain/tc.tar.xz -C /tmp/toolchain --strip-components=1
+          mkdir -p /tmp/tc-v4 /tmp/tc-v4-time64
+          curl -fsSL "https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2017.05-1.tar.bz2" -o /tmp/tc-v4.tar.bz2
+          tar -xjf /tmp/tc-v4.tar.bz2 -C /tmp/tc-v4 --strip-components=1
+          curl -fsSL "https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2026.08-1.tar.xz" -o /tmp/tc-v4-time64.tar.xz
+          tar -xJf /tmp/tc-v4-time64.tar.xz -C /tmp/tc-v4-time64 --strip-components=1
 
-      - name: Cross-compile oppo-bluray for MIPS32 big-endian
-        run: |
-          mkdir -p dist/oppo-bluray/bin dist/oppo-bluray/devices
-          /tmp/toolchain/bin/mips-buildroot-linux-uclibc-gcc -Os -Wall -Wextra -std=c99 -s -o dist/oppo-bluray/bin/oppo-bluray main.c
-          chmod 0755 dist/oppo-bluray/bin/oppo-bluray
-          file dist/oppo-bluray/bin/oppo-bluray
-          qemu-mips -L /tmp/toolchain/mips-buildroot-linux-uclibc/sysroot dist/oppo-bluray/bin/oppo-bluray --version
-
-      - name: Package plugin release tarball and repository.json
+      - name: Cross-compile and package v4 & v4-time64 release tarballs
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
             VERSION="$(python3 -c 'import json; print(json.load(open("manifest.json"))["version"])')"
           fi
-          cp manifest.json dist/oppo-bluray/
-          cp README.md dist/oppo-bluray/
-          cp devices/oppo-bluray.json dist/oppo-bluray/devices/
-          tar -czf "dist/oppo-bluray-v${VERSION}.tar.gz" -C dist oppo-bluray
-          SHA256="$(sha256sum "dist/oppo-bluray-v${VERSION}.tar.gz" | awk '{print $1}')"
+
+          mkdir -p dist/v4/oppo-bluray/bin dist/v4/oppo-bluray/devices
+          /tmp/tc-v4/bin/mips-buildroot-linux-uclibc-gcc -Os -Wall -Wextra -std=c99 -s -o dist/v4/oppo-bluray/bin/oppo-bluray main.c
+          chmod 0755 dist/v4/oppo-bluray/bin/oppo-bluray
+          qemu-mips -L /tmp/tc-v4/mips-buildroot-linux-uclibc/sysroot dist/v4/oppo-bluray/bin/oppo-bluray --version
+          python3 - <<PY
+          import json
+          m = json.load(open("manifest.json"))
+          m["version"] = "${VERSION}"
+          m["platform"] = "v4"
+          with open("dist/v4/oppo-bluray/manifest.json", "w", encoding="utf-8") as f:
+              json.dump(m, f, indent=2)
+              f.write("\n")
+          PY
+          cp README.md dist/v4/oppo-bluray/
+          cp devices/oppo-bluray.json dist/v4/oppo-bluray/devices/
+          tar -czf "dist/oppo-bluray-v${VERSION}.tar.gz" -C dist/v4 oppo-bluray
+
+          mkdir -p dist/v4-time64/oppo-bluray/bin dist/v4-time64/oppo-bluray/devices
+          /tmp/tc-v4-time64/bin/mips-buildroot-linux-uclibc-gcc -Os -Wall -Wextra -std=c99 -s -o dist/v4-time64/oppo-bluray/bin/oppo-bluray main.c
+          chmod 0755 dist/v4-time64/oppo-bluray/bin/oppo-bluray
+          qemu-mips -L /tmp/tc-v4-time64/mips-buildroot-linux-uclibc/sysroot dist/v4-time64/oppo-bluray/bin/oppo-bluray --version
+          python3 - <<PY
+          import json
+          m = json.load(open("manifest.json"))
+          m["version"] = "${VERSION}"
+          m["platform"] = "v4-time64"
+          with open("dist/v4-time64/oppo-bluray/manifest.json", "w", encoding="utf-8") as f:
+              json.dump(m, f, indent=2)
+              f.write("\n")
+          PY
+          cp README.md dist/v4-time64/oppo-bluray/
+          cp devices/oppo-bluray.json dist/v4-time64/oppo-bluray/devices/
+          tar -czf "dist/oppo-bluray-v${VERSION}-v4-time64.tar.gz" -C dist/v4-time64 oppo-bluray
+
+          SHA256_V4="$(sha256sum "dist/oppo-bluray-v${VERSION}.tar.gz" | awk '{print $1}')"
+          SHA256_T64="$(sha256sum "dist/oppo-bluray-v${VERSION}-v4-time64.tar.gz" | awk '{print $1}')"
+
           python3 - <<PY
           import json
           repo = {
@@ -87,10 +114,21 @@ jobs:
                       "id": "oppo-bluray",
                       "name": "OPPO / Magnetar Blu-ray IP Control",
                       "version": "${VERSION}",
+                      "platform": "v4-time64",
                       "description": "TCP/IP network control and bidirectional status polling for OPPO and Magnetar Blu-ray players.",
                       "author": "residualimages",
-                      "url": "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/oppo-bluray-v${VERSION}.tar.gz",
-                      "sha256": "${SHA256}"
+                      "url": "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/oppo-bluray-v${VERSION}-v4-time64.tar.gz",
+                      "sha256": "${SHA256_T64}",
+                      "platforms": {
+                          "v4": {
+                              "url": "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/oppo-bluray-v${VERSION}.tar.gz",
+                              "sha256": "${SHA256_V4}"
+                          },
+                          "v4-time64": {
+                              "url": "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/oppo-bluray-v${VERSION}-v4-time64.tar.gz",
+                              "sha256": "${SHA256_T64}"
+                          }
+                      }
                   }
               ]
           }
@@ -120,7 +158,7 @@ jobs:
           name: oppo-bluray-mips-release
           path: release-assets
 
-      - name: Attach tarball and repository.json to GitHub Release
+      - name: Attach tarballs and repository.json to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
