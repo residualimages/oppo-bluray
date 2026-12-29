@@ -76,7 +76,7 @@ jobs:
           import json
           m = json.load(open("manifest.json"))
           m["version"] = "${VERSION}"
-          m["platform"] = "v4"
+          m.pop("platform", None)
           with open("dist/v4/oppo-bluray/manifest.json", "w", encoding="utf-8") as f:
               json.dump(m, f, indent=2)
               f.write("\n")
@@ -114,21 +114,19 @@ jobs:
                       "id": "oppo-bluray",
                       "name": "OPPO / Magnetar Blu-ray IP Control",
                       "version": "${VERSION}",
-                      "platform": "v4-time64",
                       "description": "TCP/IP network control and bidirectional status polling for OPPO and Magnetar Blu-ray players.",
                       "author": "residualimages",
-                      "url": "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/oppo-bluray-v${VERSION}-v4-time64.tar.gz",
-                      "sha256": "${SHA256_T64}",
-                      "platforms": {
-                          "v4": {
-                              "url": "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/oppo-bluray-v${VERSION}.tar.gz",
-                              "sha256": "${SHA256_V4}"
-                          },
-                          "v4-time64": {
+                      "homepage": "https://github.com/${GITHUB_REPOSITORY}",
+                      "min_harmony_version": "4.1.0",
+                      "url": "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/oppo-bluray-v${VERSION}.tar.gz",
+                      "sha256": "${SHA256_V4}",
+                      "next": [
+                          {
+                              "platform": "v4-time64",
                               "url": "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/oppo-bluray-v${VERSION}-v4-time64.tar.gz",
                               "sha256": "${SHA256_T64}"
                           }
-                      }
+                      ]
                   }
               ]
           }
