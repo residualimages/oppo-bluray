@@ -101,16 +101,8 @@ jobs:
                       "author": "residualimages",
                       "homepage": "https://github.com/${GITHUB_REPOSITORY}",
                       "min_harmony_version": "4.0.0",
-                      "url": "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/oppo-bluray-v${VERSION}-v4-time64.tar.gz",
-                      "sha256": "${SHA256}",
-                      "releases": [
-                          {
-                              "version": "${VERSION}",
-                              "platform": "v4-time64",
-                              "url": "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/oppo-bluray-v${VERSION}-v4-time64.tar.gz",
-                              "sha256": "${SHA256}"
-                          }
-                      ]
+                      "download_url": "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/oppo-bluray-v${VERSION}-v4-time64.tar.gz",
+                      "sha256": "${SHA256}"
                   }
               ]
           }
