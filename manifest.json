@@ -1,130 +1,298 @@
 {
   "id": "oppo-bluray",
   "name": "OPPO / Magnetar Blu-ray IP Control",
-  "version": "1.1.0",
-  "description": "TCP/IP network control and bidirectional status feedback for OPPO (BDP-83, BDP-93/95, BDP-103/105, UDP-203/205) and Magnetar Blu-ray players.",
+  "version": "1.1.9",
+  "description": "TCP/IP network control and bidirectional status polling for OPPO (BDP-83, BDP-93/95, BDP-103/105, UDP-203/205) and Magnetar Blu-ray players.",
   "author": "residualimages",
   "homepage": "https://github.com/residualimages/oppo-bluray",
   "license": "MIT",
-  "daemon": "bin/oppo-bluray",
-  "architectures": [
-    "v4",
-    "v4-time64"
-  ],
-  "device_type": "Blu-ray Player",
-  "manufacturer": "OPPO",
-  "config_fields": [
-    {
-      "key": "ip_address",
-      "label": "IP Address",
-      "type": "string",
-      "required": true,
-      "placeholder": "192.168.1.100",
-      "description": "Static IPv4 address of the OPPO or Magnetar Blu-ray player."
-    },
-    {
-      "key": "port",
-      "label": "TCP Control Port",
-      "type": "number",
-      "required": true,
-      "default": 23,
-      "description": "TCP port: 23 (UDP-203/205), 48360 (BDP-93/95/103/105), 19999 (BDP-83), or 8102 (Magnetar)."
-    },
-    {
-      "key": "model",
-      "label": "Player Model",
-      "type": "select",
-      "required": false,
-      "default": "udp-20x",
-      "options": [
-        {
-          "value": "udp-20x",
-          "label": "OPPO UDP-203 / UDP-205 (Port 23)"
-        },
-        {
-          "value": "bdp-10x",
-          "label": "OPPO BDP-103 / BDP-105 (Port 48360)"
-        },
-        {
-          "value": "bdp-9x",
-          "label": "OPPO BDP-93 / BDP-95 (Port 48360)"
-        },
-        {
-          "value": "bdp-83",
-          "label": "OPPO BDP-83 (Port 19999)"
-        },
-        {
-          "value": "magnetar",
-          "label": "Magnetar UDP800 / UDP900 (Port 8102)"
-        }
-      ],
-      "description": "Player generation used for default port selection and command framing."
-    }
-  ],
-  "default_commands": [
-    "PowerOn",
-    "PowerOff",
-    "PowerToggle",
-    "Play",
-    "Pause",
-    "Stop",
-    "FastForward",
-    "Rewind",
-    "NextTrack",
-    "PreviousTrack",
-    "DirectionUp",
-    "DirectionDown",
-    "DirectionLeft",
-    "DirectionRight",
-    "Select",
-    "Back",
-    "Home",
-    "TopMenu",
-    "PopUpMenu",
-    "Eject",
-    "Mute",
-    "VolumeUp",
-    "VolumeDown"
-  ],
-  "optional_commands": [
-    "Audio",
-    "Subtitle",
-    "Info",
-    "Display",
-    "Setup",
-    "Red",
-    "Green",
-    "Blue",
-    "Yellow",
-    "Number0",
-    "Number1",
-    "Number2",
-    "Number3",
-    "Number4",
-    "Number5",
-    "Number6",
-    "Number7",
-    "Number8",
-    "Number9",
-    "Clear",
-    "Goto",
-    "Repeat",
-    "ABRepeat",
-    "Zoom",
-    "Resolution",
-    "PureAudio",
-    "HDR",
-    "3D",
-    "PIP",
-    "InputHDMIIn",
-    "InputBluRay",
-    "InputUSB",
-    "InputCoax",
-    "InputOptical",
-    "Dimmer",
-    "PageUp",
-    "PageDown",
-    "Netflix",
-    "Vudu"
-  ]
+  "min_harmony_version": "4.1.0",
+  "entrypoint": "bin/oppo-bluray",
+  "device_definition": {
+    "device_type": "BluRayPlayer",
+    "display_name": "OPPO / Magnetar Blu-ray",
+    "manufacturer": "OPPO",
+    "config_fields": [
+      {
+        "key": "ip_address",
+        "label": "Player IP Address",
+        "type": "text",
+        "required": true,
+        "placeholder": "192.168.1.50",
+        "description": "Static IPv4 address of the OPPO or Magnetar Blu-ray player."
+      },
+      {
+        "key": "port",
+        "label": "TCP Control Port",
+        "type": "number",
+        "required": false,
+        "default": 23,
+        "placeholder": "23",
+        "description": "Leave at 23 for UDP-203/205, or set to 48360 (BDP-93/95/103/105), 19999 (BDP-83), or 8102 (Magnetar)."
+      },
+      {
+        "key": "model",
+        "label": "Player Model Series",
+        "type": "select",
+        "required": false,
+        "default": "udp-20x",
+        "options": [
+          {
+            "value": "udp-20x",
+            "label": "OPPO UDP-203 / UDP-205 (Port 23)"
+          },
+          {
+            "value": "bdp-10x",
+            "label": "OPPO BDP-103 / BDP-105 (Port 48360)"
+          },
+          {
+            "value": "bdp-9x",
+            "label": "OPPO BDP-93 / BDP-95 (Port 48360)"
+          },
+          {
+            "value": "bdp-83",
+            "label": "OPPO BDP-83 (Port 19999)"
+          },
+          {
+            "value": "magnetar",
+            "label": "Magnetar UDP800 / UDP900 (Port 8102)"
+          }
+        ]
+      }
+    ],
+    "default_commands": [
+      {
+        "name": "PowerOn",
+        "label": "Power On",
+        "keyCode": "PLUGIN:oppo-bluray:PowerOn"
+      },
+      {
+        "name": "PowerOff",
+        "label": "Power Off",
+        "keyCode": "PLUGIN:oppo-bluray:PowerOff"
+      },
+      {
+        "name": "PowerToggle",
+        "label": "Power Toggle",
+        "keyCode": "PLUGIN:oppo-bluray:PowerToggle"
+      },
+      {
+        "name": "Play",
+        "label": "Play",
+        "keyCode": "PLUGIN:oppo-bluray:Play"
+      },
+      {
+        "name": "Pause",
+        "label": "Pause",
+        "keyCode": "PLUGIN:oppo-bluray:Pause"
+      },
+      {
+        "name": "Stop",
+        "label": "Stop",
+        "keyCode": "PLUGIN:oppo-bluray:Stop"
+      },
+      {
+        "name": "Next",
+        "label": "Next Chapter",
+        "keyCode": "PLUGIN:oppo-bluray:Next"
+      },
+      {
+        "name": "Previous",
+        "label": "Previous Chapter",
+        "keyCode": "PLUGIN:oppo-bluray:Previous"
+      },
+      {
+        "name": "FastForward",
+        "label": "Fast Forward",
+        "keyCode": "PLUGIN:oppo-bluray:FastForward"
+      },
+      {
+        "name": "Rewind",
+        "label": "Rewind",
+        "keyCode": "PLUGIN:oppo-bluray:Rewind"
+      },
+      {
+        "name": "Eject",
+        "label": "Open / Close Tray",
+        "keyCode": "PLUGIN:oppo-bluray:Eject"
+      },
+      {
+        "name": "Home",
+        "label": "Home Menu",
+        "keyCode": "PLUGIN:oppo-bluray:Home"
+      },
+      {
+        "name": "TopMenu",
+        "label": "Top Menu",
+        "keyCode": "PLUGIN:oppo-bluray:TopMenu"
+      },
+      {
+        "name": "PopUpMenu",
+        "label": "Pop-Up Menu",
+        "keyCode": "PLUGIN:oppo-bluray:PopUpMenu"
+      },
+      {
+        "name": "DirectionUp",
+        "label": "Up",
+        "keyCode": "PLUGIN:oppo-bluray:DirectionUp"
+      },
+      {
+        "name": "DirectionDown",
+        "label": "Down",
+        "keyCode": "PLUGIN:oppo-bluray:DirectionDown"
+      },
+      {
+        "name": "DirectionLeft",
+        "label": "Left",
+        "keyCode": "PLUGIN:oppo-bluray:DirectionLeft"
+      },
+      {
+        "name": "DirectionRight",
+        "label": "Right",
+        "keyCode": "PLUGIN:oppo-bluray:DirectionRight"
+      },
+      {
+        "name": "Select",
+        "label": "Select / OK",
+        "keyCode": "PLUGIN:oppo-bluray:Select"
+      },
+      {
+        "name": "Return",
+        "label": "Return / Back",
+        "keyCode": "PLUGIN:oppo-bluray:Return"
+      },
+      {
+        "name": "Info",
+        "label": "Info / Display",
+        "keyCode": "PLUGIN:oppo-bluray:Info"
+      },
+      {
+        "name": "Subtitle",
+        "label": "Subtitle",
+        "keyCode": "PLUGIN:oppo-bluray:Subtitle"
+      },
+      {
+        "name": "Audio",
+        "label": "Audio Track",
+        "keyCode": "PLUGIN:oppo-bluray:Audio"
+      }
+    ],
+    "optional_commands": [
+      {
+        "name": "Source",
+        "label": "Input Source",
+        "keyCode": "PLUGIN:oppo-bluray:Source"
+      },
+      {
+        "name": "Resolution",
+        "label": "Output Resolution",
+        "keyCode": "PLUGIN:oppo-bluray:Resolution"
+      },
+      {
+        "name": "HDR",
+        "label": "HDR Mode",
+        "keyCode": "PLUGIN:oppo-bluray:HDR"
+      },
+      {
+        "name": "PureAudio",
+        "label": "Pure Audio",
+        "keyCode": "PLUGIN:oppo-bluray:PureAudio"
+      },
+      {
+        "name": "Dimmer",
+        "label": "Front Panel Dimmer",
+        "keyCode": "PLUGIN:oppo-bluray:Dimmer"
+      },
+      {
+        "name": "Setup",
+        "label": "Setup Menu",
+        "keyCode": "PLUGIN:oppo-bluray:Setup"
+      },
+      {
+        "name": "Red",
+        "label": "Red",
+        "keyCode": "PLUGIN:oppo-bluray:Red"
+      },
+      {
+        "name": "Green",
+        "label": "Green",
+        "keyCode": "PLUGIN:oppo-bluray:Green"
+      },
+      {
+        "name": "Blue",
+        "label": "Blue",
+        "keyCode": "PLUGIN:oppo-bluray:Blue"
+      },
+      {
+        "name": "Yellow",
+        "label": "Yellow",
+        "keyCode": "PLUGIN:oppo-bluray:Yellow"
+      },
+      {
+        "name": "VolumeUp",
+        "label": "Volume Up",
+        "keyCode": "PLUGIN:oppo-bluray:VolumeUp"
+      },
+      {
+        "name": "VolumeDown",
+        "label": "Volume Down",
+        "keyCode": "PLUGIN:oppo-bluray:VolumeDown"
+      },
+      {
+        "name": "Mute",
+        "label": "Mute",
+        "keyCode": "PLUGIN:oppo-bluray:Mute"
+      },
+      {
+        "name": "Number0",
+        "label": "0",
+        "keyCode": "PLUGIN:oppo-bluray:Number0"
+      },
+      {
+        "name": "Number1",
+        "label": "1",
+        "keyCode": "PLUGIN:oppo-bluray:Number1"
+      },
+      {
+        "name": "Number2",
+        "label": "2",
+        "keyCode": "PLUGIN:oppo-bluray:Number2"
+      },
+      {
+        "name": "Number3",
+        "label": "3",
+        "keyCode": "PLUGIN:oppo-bluray:Number3"
+      },
+      {
+        "name": "Number4",
+        "label": "4",
+        "keyCode": "PLUGIN:oppo-bluray:Number4"
+      },
+      {
+        "name": "Number5",
+        "label": "5",
+        "keyCode": "PLUGIN:oppo-bluray:Number5"
+      },
+      {
+        "name": "Number6",
+        "label": "6",
+        "keyCode": "PLUGIN:oppo-bluray:Number6"
+      },
+      {
+        "name": "Number7",
+        "label": "7",
+        "keyCode": "PLUGIN:oppo-bluray:Number7"
+      },
+      {
+        "name": "Number8",
+        "label": "8",
+        "keyCode": "PLUGIN:oppo-bluray:Number8"
+      },
+      {
+        "name": "Number9",
+        "label": "9",
+        "keyCode": "PLUGIN:oppo-bluray:Number9"
+      }
+    ]
+  }
 }
