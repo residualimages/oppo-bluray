@@ -23,9 +23,9 @@ TCP/IP network control plugin for **Harmony-NG** (`v4-time64` / Harmony-NG 4.0+)
 
 ### Option A: Install via Plugin Repository URL (Recommended)
 1. Open the Harmony-NG Web UI (`http://<hub-ip>:8089`) and go to **Plugins & Marketplace -> Repositories**.
-2. Add the `repository.json` URL for the latest release (replace `v1.2.0` with the latest release tag):
+2. Add the `repository.json` URL for the latest release:
    ```text
-   https://github.com/residualimages/oppo-bluray/releases/download/v1.2.0/repository.json
+   https://github.com/residualimages/oppo-bluray/releases/latest/download/repository.json
    ```
 3. Switch to the **Marketplace** tab, locate **OPPO / Magnetar Blu-ray IP Control**, and click **Install**.
 
@@ -43,7 +43,9 @@ In **Device Studio** (either when adding a new **OPPO / Magnetar Blu-ray** devic
 ## Protocol & Architecture Details
 
 * **IPC Transport:** Listens on `$HARMONY_SOCKET` (`/tmp/plugins/oppo-bluray.sock`) via `AF_UNIX` `SOCK_DGRAM` and filters `release` actions to prevent double-firing.
-* **Persistent TCP Session:** Maintains a single `TCP_NODELAY` + `SO_KEEPALIVE` socket to the player, settles `150 ms` on initial wake-up so the first command transmits cleanly, sends `#<CMD>` commands immediately, and polls `#QPW` every 15 seconds while idle.
+* **Persistent TCP Session:** Maintains a single `TCP_NODELAY` + `SO_KEEPALIVE` socket to the player, settles `150 ms` on initial wake-up so the first command transmits cleanly, sends `#<CMD>
+` commands immediately, and polls `#QPW
+` every 15 seconds while idle.
 * **Target Platform:** Built for `v4-time64` (MIPS32 big-endian Atheros AR9330 with uClibc-ng 64-bit `time_t`).
 
 ## Building & Testing Locally
