@@ -1,50 +1,56 @@
 {
-  "id": "oppo-bluray",
-  "plugin_id": "oppo-bluray",
-  "manufacturer": "OPPO",
-  "model": "OPPO / Magnetar Blu-ray Player",
   "device_type": "BluRayPlayer",
-  "protocol": {
-    "transport": "tcp",
+  "manufacturer": "OPPO",
+  "model": "UDP-20X / BDP-10X / BDP-9X / BDP-83 / Magnetar",
+  "plugin_id": "oppo-bluray",
+  "transport": {
+    "protocol": "tcp",
+    "persistent": true,
     "command_prefix": "#",
     "command_suffix": "\r",
     "response_prefix": "@",
-    "response_suffix": "\r",
-    "keepalive_command": "#QPW\r",
+    "response_delimiter": "\r",
     "keepalive_interval_sec": 15,
-    "default_ports": {
-      "udp-20x": 23,
-      "bdp-10x": 48360,
-      "bdp-9x": 48360,
-      "bdp-83": 19999,
-      "magnetar": 8102
-    }
+    "keepalive_command": "#QPW\r",
+    "connect_timeout_ms": 2000,
+    "read_timeout_ms": 1500
   },
+  "config_fields": [
+    {
+      "key": "ip_address",
+      "label": "Player IP Address",
+      "type": "text",
+      "required": true,
+      "placeholder": "192.168.1.50"
+    },
+    {
+      "key": "port",
+      "label": "TCP Control Port (23: UDP-203/205, 48360: BDP-93/95/103/105, 19999: BDP-83, 8102: Magnetar)",
+      "type": "number",
+      "required": true,
+      "placeholder": "23 (UDP-20X) / 48360 (BDP-9X/10X) / 19999 (BDP-83) / 8102 (Magnetar)"
+    }
+  ],
   "status_queries": {
     "power": {
-      "command": "#QPW\r",
-      "states": {
+      "query": "#QPW\r",
+      "responses": {
         "ON": "on",
-        "OFF": "off",
-        "STANDBY": "off"
+        "OFF": "off"
       }
     },
     "playback": {
-      "command": "#QPL\r",
-      "states": {
+      "query": "#QPL\r",
+      "responses": {
         "PLAY": "playing",
         "PAUSE": "paused",
         "STOP": "stopped",
-        "DISC": "stopped",
-        "NO DISC": "no_disc",
         "OPEN": "tray_open",
-        "CLOSE": "tray_closing",
-        "FF": "fast_forwarding",
-        "FR": "rewinding",
-        "STEP": "paused",
-        "SLOW": "playing",
-        "HOME": "home_menu",
-        "SETUP": "setup_menu"
+        "CLOSE": "tray_closed",
+        "NO DISC": "no_disc",
+        "LOADING": "loading",
+        "HOME": "home",
+        "SETUP": "setup"
       }
     }
   },
@@ -61,8 +67,8 @@
     "Rewind": "REV",
     "Eject": "EJT",
     "Home": "HOM",
-    "TopMenu": "MNU",
-    "PopUpMenu": "TTL",
+    "TopMenu": "TTL",
+    "PopUpMenu": "MNU",
     "DirectionUp": "NUP",
     "DirectionDown": "NDN",
     "DirectionLeft": "NLT",
@@ -81,7 +87,7 @@
     "Red": "RED",
     "Green": "GRN",
     "Blue": "BLU",
-    "Yellow": "YLW",
+    "Yellow": "YEL",
     "VolumeUp": "VUP",
     "VolumeDown": "VDN",
     "Mute": "MUT",
