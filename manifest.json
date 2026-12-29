@@ -1,13 +1,13 @@
 {
   "id": "oppo-bluray",
   "name": "OPPO / Magnetar Blu-ray IP Control",
-  "version": "1.1.14",
+  "version": "1.1.20",
   "platform": "v4-time64",
   "description": "TCP/IP network control and bidirectional status polling for OPPO (BDP-83, BDP-93/95, BDP-103/105, UDP-203/205) and Magnetar Blu-ray players.",
   "author": "residualimages",
   "homepage": "https://github.com/residualimages/oppo-bluray",
   "license": "MIT",
-  "min_harmony_version": "4.1.0",
+  "min_harmony_version": "4.0.0",
   "entrypoint": "bin/oppo-bluray",
   "device_definition": {
     "device_type": "BluRayPlayer",
@@ -24,41 +24,11 @@
       },
       {
         "key": "port",
-        "label": "TCP Control Port",
+        "label": "TCP Control Port (23: UDP-203/205, 48360: BDP-93/95/103/105, 19999: BDP-83, 8102: Magnetar)",
         "type": "number",
-        "required": false,
-        "default": 23,
-        "placeholder": "23",
-        "description": "Leave at 23 for UDP-203/205, or set to 48360 (BDP-93/95/103/105), 19999 (BDP-83), or 8102 (Magnetar)."
-      },
-      {
-        "key": "model",
-        "label": "Player Model Series",
-        "type": "select",
-        "required": false,
-        "default": "udp-20x",
-        "options": [
-          {
-            "value": "udp-20x",
-            "label": "OPPO UDP-203 / UDP-205 (Port 23)"
-          },
-          {
-            "value": "bdp-10x",
-            "label": "OPPO BDP-103 / BDP-105 (Port 48360)"
-          },
-          {
-            "value": "bdp-9x",
-            "label": "OPPO BDP-93 / BDP-95 (Port 48360)"
-          },
-          {
-            "value": "bdp-83",
-            "label": "OPPO BDP-83 (Port 19999)"
-          },
-          {
-            "value": "magnetar",
-            "label": "Magnetar UDP800 / UDP900 (Port 8102)"
-          }
-        ]
+        "required": true,
+        "placeholder": "23 (UDP-20X) / 48360 (BDP-9X/10X) / 19999 (BDP-83) / 8102 (Magnetar)",
+        "description": "TCP port: 23 for OPPO UDP-203/205, 48360 for OPPO BDP-93/95/103/105, 19999 for OPPO BDP-83, or 8102 for Magnetar UDP800/900."
       }
     ],
     "default_commands": [
