@@ -1,111 +1,120 @@
-name: Build, Test, and Release (Harmony-NG)
+name: CI & Release
 
 on:
   push:
-    branches: [ main, master ]
-    tags: [ 'v*' ]
+    branches: [main, master]
+    tags:
+      - "v*"
   pull_request:
-    branches: [ main, master ]
-  workflow_dispatch:
+    branches: [main, master]
 
 permissions:
   contents: write
 
 jobs:
   test-virtual:
-    name: Virtual Integration Tests (x86_64)
-    runs-on: ubuntu-24.04
+    name: Build & Virtual Integration Tests
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Verify JSON configuration syntax
+      - name: Validate JSON files
         run: |
           python3 -m json.tool manifest.json > /dev/null
           python3 -m json.tool devices/oppo-bluray.json > /dev/null
 
-      - name: Run mock TCP server test suite
+      - name: Build native binary via Makefile
         run: |
-          python3 -u tests/test_oppo_bluray.py -v
+          make clean && make
+          ./oppo-bluray --version
 
-  build-arm:
-    name: Cross-Compile ARMv7 (${{ matrix.arch }})
+      - name: Run virtual AF_UNIX & mock TCP integration tests
+        run: python3 -u tests/test_oppo_bluray.py -v
+
+  build-mips:
+    name: Cross-Compile for Harmony Hub (MIPS32 uClibc-ng)
+    runs-on: ubuntu-latest
     needs: test-virtual
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: v4
-            triplet: arm-linux-gnueabi
-            cflags: "-std=c11 -O2 -Wall -Wextra -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=softfp"
-            ldflags: "-static-libgcc"
-          - arch: v4-time64
-            triplet: arm-linux-gnueabihf
-            cflags: "-std=c11 -O2 -Wall -Wextra -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard -D_TIME_BITS=64 -D_FILE_OFFSET_BITS=64"
-            ldflags: "-static-libgcc"
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install ARM cross-compiler and QEMU user emulation
+      - name: Install QEMU MIPS user-mode emulator
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            gcc-arm-linux-gnueabi \
-            libc6-dev-armel-cross \
-            gcc-arm-linux-gnueabihf \
-            libc6-dev-armhf-cross \
-            qemu-user \
-            file
+          sudo apt-get install -y --no-install-recommends qemu-user file ca-certificates curl tar bzip2
 
-      - name: Compile daemon binary (${{ matrix.arch }})
+      - name: Download Bootlin mips32 uClibc-ng toolchain
         run: |
-          mkdir -p dist/${{ matrix.arch }}/bin
-          ${{ matrix.triplet }}-gcc ${{ matrix.cflags }} main.c -o dist/${{ matrix.arch }}/bin/oppo-bluray ${{ matrix.ldflags }}
-          ${{ matrix.triplet }}-strip dist/${{ matrix.arch }}/bin/oppo-bluray
-          file dist/${{ matrix.arch }}/bin/oppo-bluray
+          mkdir -p /tmp/toolchain
+          curl -fsSL "https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--uclibc--stable-2026.08-1.tar.xz" -o /tmp/toolchain/tc.tar.xz
+          tar -xf /tmp/toolchain/tc.tar.xz -C /tmp/toolchain --strip-components=1
 
-      - name: Smoke-test ARM binary under QEMU user-mode
+      - name: Cross-compile oppo-bluray for MIPS32 big-endian
         run: |
-          QEMU_LD_PREFIX=/usr/${{ matrix.triplet }} qemu-arm dist/${{ matrix.arch }}/bin/oppo-bluray --help || true
-          test -x dist/${{ matrix.arch }}/bin/oppo-bluray
+          mkdir -p dist/oppo-bluray/bin dist/oppo-bluray/devices
+          /tmp/toolchain/bin/mips-buildroot-linux-uclibc-gcc -Os -Wall -Wextra -std=c99 -s -o dist/oppo-bluray/bin/oppo-bluray main.c
+          chmod 0755 dist/oppo-bluray/bin/oppo-bluray
+          file dist/oppo-bluray/bin/oppo-bluray
+          qemu-mips -L /tmp/toolchain/mips-buildroot-linux-uclibc/sysroot dist/oppo-bluray/bin/oppo-bluray --version
 
-      - name: Package plugin bundle (${{ matrix.arch }})
+      - name: Package plugin release tarball and repository.json
         run: |
-          cp manifest.json dist/${{ matrix.arch }}/
-          cp README.md dist/${{ matrix.arch }}/
-          mkdir -p dist/${{ matrix.arch }}/devices
-          cp devices/oppo-bluray.json dist/${{ matrix.arch }}/devices/
-          tar -czf oppo-bluray-${{ matrix.arch }}.tar.gz -C dist/${{ matrix.arch }} .
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            VERSION="$(python3 -c 'import json; print(json.load(open("manifest.json"))["version"])')"
+          fi
+          cp manifest.json dist/oppo-bluray/
+          cp README.md dist/oppo-bluray/
+          cp devices/oppo-bluray.json dist/oppo-bluray/devices/
+          tar -czf "dist/oppo-bluray-v${VERSION}.tar.gz" -C dist oppo-bluray
+          SHA256="$(sha256sum "dist/oppo-bluray-v${VERSION}.tar.gz" | awk '{print $1}')"
+          python3 - <<PY
+          import json
+          repo = {
+              "name": "residualimages Harmony-NG Plugins",
+              "plugins": [
+                  {
+                      "id": "oppo-bluray",
+                      "name": "OPPO / Magnetar Blu-ray IP Control",
+                      "version": "${VERSION}",
+                      "description": "TCP/IP network control and bidirectional status polling for OPPO and Magnetar Blu-ray players.",
+                      "author": "residualimages",
+                      "url": "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/oppo-bluray-v${VERSION}.tar.gz",
+                      "sha256": "${SHA256}"
+                  }
+              ]
+          }
+          with open("dist/repository.json", "w", encoding="utf-8") as f:
+              json.dump(repo, f, indent=2)
+              f.write("\n")
+          PY
+          ls -lh dist/
 
-      - name: Upload build artifact (${{ matrix.arch }})
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: oppo-bluray-${{ matrix.arch }}
-          path: oppo-bluray-${{ matrix.arch }}.tar.gz
+          name: oppo-bluray-mips-release
+          path: |
+            dist/oppo-bluray-*.tar.gz
+            dist/repository.json
 
   release:
-    name: Publish GitHub Release
-    needs: build-arm
+    name: Publish GitHub Release Assets
+    runs-on: ubuntu-latest
+    needs: build-mips
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-24.04
     steps:
-      - name: Download all built artifacts
+      - name: Download release artifacts
         uses: actions/download-artifact@v4
         with:
-          path: artifacts
+          name: oppo-bluray-mips-release
+          path: release-assets
 
-      - name: Create GitHub Release with v4 & v4-time64 archives
+      - name: Attach tarball and repository.json to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            artifacts/oppo-bluray-v4/oppo-bluray-v4.tar.gz
-            artifacts/oppo-bluray-v4-time64/oppo-bluray-v4-time64.tar.gz
-          generate_release_notes: true
+            release-assets/oppo-bluray-*.tar.gz
+            release-assets/repository.json
